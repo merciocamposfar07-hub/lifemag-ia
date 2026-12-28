@@ -258,3 +258,10 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - Somente recursos estáticos de instalação são públicos. APIs clínicas, código clínico e prontuários continuam protegidos por PIN. Não altera convite, sessões, URL, nome técnico do Worker, bancos, bindings, IA nem configuração do Cloudflare Access. O instalador depende da publicação desta versão e do acesso público à rota no Cloudflare.
 - 18 conjuntos de testes locais aprovados, incluindo quatro verificações novas de instalação e isolamento clínico. Perfil também analisado com parser plist; execução em iPhone/Android e teste real da IA em produção ainda requerem confirmação.
 - Referências: https://support.apple.com/guide/deployment/web-clip-payload-settings-depbc7c7808/web ; https://support.apple.com/102400 ; https://support.google.com/chrome/answer/9658361 ; https://web.dev/articles/customize-install .
+
+## v0.7.5 — acabamento do ícone oficial
+
+- Variante de instalação fiel à arte oficial: removidos os cantos brancos e a linha branca externa, mantidas a composição, cores e identidade do gral e pistilo. A fonte original `assets/icone-oficial-escuro.png` permanece inalterada.
+- Atualizados os PNGs 180/192/512, o perfil Web Clip iOS (mesmos identificadores) e a apresentação visual no aplicativo. O Android recebe também uma variante maskable 512×512, com área de segurança e fundo expandido para os recortes do launcher. O manifesto mantém a identidade e o endereço do PWA.
+- Não altera autenticação, PIN, sessões, armazenamento, endereço, IA, cobrança ou políticas Cloudflare. Reinstalação do ícone pode ser necessária se o iOS já tiver instalado a arte anterior. Testes locais: 18 conjuntos aprovados.
+- Guia Apple: https://developer.apple.com/design/human-interface-guidelines/app-icons/ .

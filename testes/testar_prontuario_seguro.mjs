@@ -273,7 +273,7 @@ console.log('Convite privado inicial: 4 verificações adicionais concluídas');
 await check('Instalador: página pública não revela dados, convite ou sessão e mantém o prontuário bloqueado',async()=>{
  const entry=await inviteCall('/instalar');
  assert.equal(entry.status,200);
- assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.4');
+ assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.5');
  assert.equal(entry.headers.get('set-cookie'),null);
  assert.match(entry.headers.get('cache-control'),/no-store/);
  const html=await entry.text();
@@ -293,7 +293,8 @@ await check('Instalador: manifesto e ícones oficiais 180/192/512 são acessíve
  assert.equal(manifest.display,'standalone');
  assert.equal(manifest.start_url,'./');
  assert.equal(manifest.id,'./');
- assert.deepEqual(manifest.icons.map(i=>i.sizes).sort(),['180x180','192x192','512x512']);
+ assert.deepEqual(manifest.icons.filter(i=>i.purpose==='any').map(i=>i.sizes).sort(),['180x180','192x192','512x512']);
+ assert.equal(manifest.icons.filter(i=>i.purpose==='maskable'&&i.sizes==='512x512').length,1);
  for(const icon of manifest.icons){
   assert.doesNotMatch(icon.src,/^https?:/);
   const r=await inviteCall('/'+icon.src);

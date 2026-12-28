@@ -22,7 +22,7 @@ const cases = [
     assert.match(js, /lifemag-ia-clinico\.merciocamposfar07\.workers\.dev/);
     assert.match(read('worker/index.js'), /getByName\('lifemag-main'\)/);
   }],
-  ['ícone oficial preservado', () => assert.match(js, /assets\/icone-oficial-escuro\.png/)],
+  ['ícone oficial ajustado; fonte original preservada', () => { assert.match(js, /assets\/clinformulas-install-512\.png/); assert.ok(fs.existsSync(path.join(__dirname,'..','assets','icone-oficial-escuro.png'))); }],
   ['página inicial personalizada', () => assert.match(js, /Bem-vindo\(a\)/)],
 
   ['cabeçalho e card em um único conjunto', () => assert.match(js, /class="home-intro"[\s\S]*class="welcome-panel"[\s\S]*class="home-brand-banner"/)],

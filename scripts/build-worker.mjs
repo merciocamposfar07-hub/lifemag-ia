@@ -11,6 +11,7 @@ const files=[
   ['sw.js','application/javascript; charset=utf-8'],
   ['assets/clinformulas-install-192.png','image/png'],
   ['assets/clinformulas-install-512.png','image/png'],
+  ['assets/clinformulas-maskable-512.png','image/png'],
   ['apple-touch-icon.png','image/png'],
   ['manifest.webmanifest','application/manifest+json; charset=utf-8'],
   ['src/app.js','application/javascript; charset=utf-8'],
