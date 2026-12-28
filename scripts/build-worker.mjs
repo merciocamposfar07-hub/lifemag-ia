@@ -5,6 +5,12 @@
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 const files=[
   ['index.html','text/html; charset=utf-8'],
+  ['install.html','text/html; charset=utf-8'],
+  ['ClinFormulas.mobileconfig','application/x-apple-aspen-config'],
+  ['src/install.js','application/javascript; charset=utf-8'],
+  ['sw.js','application/javascript; charset=utf-8'],
+  ['assets/clinformulas-install-192.png','image/png'],
+  ['assets/clinformulas-install-512.png','image/png'],
   ['apple-touch-icon.png','image/png'],
   ['manifest.webmanifest','application/manifest+json; charset=utf-8'],
   ['src/app.js','application/javascript; charset=utf-8'],

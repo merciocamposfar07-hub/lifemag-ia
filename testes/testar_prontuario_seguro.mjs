@@ -268,3 +268,71 @@ await check('Convite: não pode ser reutilizado para alterar PIN ou criar login,
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession})).status,401);
 });
 console.log('Convite privado inicial: 4 verificações adicionais concluídas');
+
+// Instalador oficial: somente arquivos públicos estáticos, inclusive sem PIN configurado.
+await check('Instalador: página pública não revela dados, convite ou sessão e mantém o prontuário bloqueado',async()=>{
+ const entry=await inviteCall('/instalar');
+ assert.equal(entry.status,200);
+ assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.4');
+ assert.equal(entry.headers.get('set-cookie'),null);
+ assert.match(entry.headers.get('cache-control'),/no-store/);
+ const html=await entry.text();
+ assert.match(html,/href="\/instalar-ios"/);
+ assert.match(html,/id="install-android"/);
+ assert.doesNotMatch(html,new RegExp(invite));
+ assert.doesNotMatch(html,new RegExp(inviteDigest));
+ assert.equal((await inviteCall('/api/clinical/state')).status,401);
+ assert.equal((await inviteCall('/src/app.js')).status,401);
+ assert.notEqual((await inviteCall('/instalar','POST')).status,200);
+ const denied=await worker.fetch(new Request('https://outro.example/instalar'),invitationEnv,{});
+ assert.equal(denied.status,404);
+});
+await check('Instalador: manifesto e ícones oficiais 180/192/512 são acessíveis e têm dimensões corretas',async()=>{
+ const manifest=await (await inviteCall('/manifest.webmanifest')).json();
+ assert.equal(manifest.name,'ClinFormulas');
+ assert.equal(manifest.display,'standalone');
+ assert.equal(manifest.start_url,'./');
+ assert.equal(manifest.id,'./');
+ assert.deepEqual(manifest.icons.map(i=>i.sizes).sort(),['180x180','192x192','512x512']);
+ for(const icon of manifest.icons){
+  assert.doesNotMatch(icon.src,/^https?:/);
+  const r=await inviteCall('/'+icon.src);
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('content-type'),'image/png');
+  const b=Buffer.from(await r.arrayBuffer());
+  assert.equal(b.subarray(1,4).toString(),'PNG');
+  assert.equal(b.readUInt32BE(16),Number(icon.sizes.split('x')[0]));
+  assert.equal(b.readUInt32BE(20),Number(icon.sizes.split('x')[1]));
+ }
+});
+await check('Instalador: iOS recebe exclusivamente perfil Web Clip com ícone oficial e endereço de produção',async()=>{
+ const r=await inviteCall('/instalar-ios');
+ assert.equal(r.status,200);
+ assert.equal(r.headers.get('content-type'),'application/x-apple-aspen-config');
+ assert.equal(r.headers.get('content-disposition'),'attachment; filename="ClinFormulas.mobileconfig"');
+ const xml=await r.text();
+ assert.equal((xml.match(/<string>com\.apple\.webClip\.managed<\/string>/g)||[]).length,1);
+ assert.equal((xml.match(/<key>PayloadType<\/key>/g)||[]).length,2);
+ assert.match(xml,/<string>https:\/\/lifemag-ia-clinico\.merciocamposfar07\.workers\.dev\/<\/string>/);
+ const icon=Buffer.from(await (await inviteCall('/apple-touch-icon.png')).arrayBuffer());
+ const embedded=xml.match(/<key>Icon<\/key>\s*<data>([\s\S]*?)<\/data>/);
+ assert.ok(embedded);
+ assert.deepEqual(Buffer.from(embedded[1].replace(/\s/g,''),'base64'),icon);
+ assert.match(xml,/<key>IsRemovable<\/key>\s*<true\/>/);
+ assert.equal(await (await inviteCall('/ClinFormulas.mobileconfig')).text(),xml);
+ const head=await inviteCall('/instalar-ios','HEAD');
+ assert.equal(head.headers.get('content-disposition'),r.headers.get('content-disposition'));
+ assert.equal(await head.text(),'');
+});
+await check('Instalador: service worker não utiliza armazenamento de cache e o Android tem alternativa pelo menu',async()=>{
+ const sw=await inviteCall('/sw.js');
+ assert.equal(sw.status,200);
+ assert.equal(sw.headers.get('service-worker-allowed'),'/');
+ const script=await sw.text();
+ assert.doesNotMatch(script,/caches\.|localStorage|indexedDB/);
+ assert.doesNotThrow(()=>new Function(script));
+ const js=await(await inviteCall('/src/install.js')).text();
+ assert.match(js,/beforeinstallprompt/);
+ assert.match(js,/Adicionar à tela inicial/);
+ assert.doesNotThrow(()=>new Function(js));
+});

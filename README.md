@@ -249,3 +249,12 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - **Nenhuma alteração** no Worker `lifemag-ia-clinico`, URL pública, repositório, configurações Cloudflare, bindings, chaves de prontuário, modelos de IA, convite de ativação, nome do objeto de autenticação ou cookie de sessão. Preservar a migração de acesso já planejada; o mesmo convite continua válido até o seu prazo ou até ser usado.
 - Testes locais: 18 conjuntos aprovados, incluindo identidade visual, lógica, autenticação e convite. GitHub Pages e implantação Cloudflare são verificações separadas. O teste real da IA e homologação clínica permanecem pendentes.
 - O nome foi pesquisado por radical na base do INPI (28/12/2026, dados atualizados até 22/12/2026); nenhum resultado para ClinFormulas, ClinFormula e Clin Formula. Isso não equivale a registro formal ou garantia de exclusividade.
+
+
+## v0.7.4 — Instalador oficial ClinFormulas
+
+- Instalação permanente disponível em `/instalar`, também na tela de PIN e na área de identidade profissional. Perfil Web Clip iOS em `/instalar-ios` e `/ClinFormulas.mobileconfig`, com nome ClinFormulas, ícone oficial original (180 px) incorporado e endereço existente de produção. Perfil removível, sem assinatura digital, contendo somente Web Clip; a instalação exige confirmação nos Ajustes do aparelho. Alternativa sem perfil: Safari → Compartilhar → Adicionar à Tela de Início.
+- Manifesto PWA com ícones locais oficiais 180/192/512 px e abertura standalone. Android Chrome usa solicitação de instalação quando disponível ou a opção nativa do menu. Service worker de rede, sem armazenamento/cache de registros clínicos. Nenhum novo serviço pago.
+- Somente recursos estáticos de instalação são públicos. APIs clínicas, código clínico e prontuários continuam protegidos por PIN. Não altera convite, sessões, URL, nome técnico do Worker, bancos, bindings, IA nem configuração do Cloudflare Access. O instalador depende da publicação desta versão e do acesso público à rota no Cloudflare.
+- 18 conjuntos de testes locais aprovados, incluindo quatro verificações novas de instalação e isolamento clínico. Perfil também analisado com parser plist; execução em iPhone/Android e teste real da IA em produção ainda requerem confirmação.
+- Referências: https://support.apple.com/guide/deployment/web-clip-payload-settings-depbc7c7808/web ; https://support.apple.com/102400 ; https://support.google.com/chrome/answer/9658361 ; https://web.dev/articles/customize-install .
