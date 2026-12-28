@@ -60,7 +60,7 @@ export class LifeMagClinicalRecords extends DurableObject{
  // Métodos RPC usados APENAS pela instância de autenticação reservada.
  authStore(){return this._pinStore??=new PinStore(this.ctx.storage)}
  pinStatus(){return this.authStore().status()}
- pinEnroll(email,pin,reset){return this.authStore().enroll(email,pin,reset)}
+ pinProvision(email,pin,revision){return this.authStore().provision(email,pin,revision)}
  pinLogin(pin){return this.authStore().login(pin)}
  pinSession(token){return this.authStore().session(token)}
  pinLogout(token){return this.authStore().logout(token)}

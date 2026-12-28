@@ -12,11 +12,11 @@ import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
 import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from './anvisa-importer.js';
 /* FormClin: assistente científico, protegido por sessão PIN no servidor.
- * Cloudflare Access valida a identidade na configuração/recuperação do PIN.
+ * A configuração administrativa do PIN usa Secret do Worker, não autenticação por e-mail.
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.7.0';
+const RELEASE='0.7.1';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -416,7 +416,7 @@ export default {
   async fetch(request,env,ctx){
     const url=new URL(request.url);
     if(env.FORMCLIN_PIN_AUTH==='enabled'){
-      const gate=await authorizePinRequest(request,env,()=>verifyAccess(request,env,ctx),serveStatic);
+      const gate=await authorizePinRequest(request,env,serveStatic);
       if(gate.response)return gate.response;
       const response=await handleAuthenticated(request,env,gate.identity);
       if(gate.renewCookie){
