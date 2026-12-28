@@ -4,7 +4,8 @@ export {LifeMagScientificStore} from './science-do.js';
 export {LifeMagIngestionCoordinator} from './ingestion-coordinator.js';
 export {LifeMagClinicalRecords} from './clinical-records.js';
 import {searchConsensus} from './consensus.js';
-import {FORMULA_SCHEMA,normalizeDraft,draftAsText,screenClinicalQuestion} from './clinical-draft.js';
+import {normalizeDraft,draftAsText,screenClinicalQuestion} from './clinical-draft.js';
+import {GPT_OSS_MODEL,GPT_OSS_REASONING,generateClinicalDraft} from './gpt-oss.js';
 import {quickB12VitaminDGuidance} from './quick-nutrients.js';
 import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
@@ -13,8 +14,8 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * A identidade é recebida do runtime em ctx.access; sem autenticação, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.6.7';
-const MODEL='@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const RELEASE='0.6.8';
+const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
   {name:'Formulário Nacional — 3ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/formulario-nacional',kind:'catalog_only'},
@@ -241,18 +242,7 @@ async function analyze(request,env){
   }
   if(!env.AI||typeof env.AI.run!=='function')return reply({error:'Serviço de IA não configurado'},503);
   try{
-    const result=await env.AI.run(MODEL,{
-      messages:[
-        {role:'system',content:assistantPrompt(verifiedSources)},
-        {role:'user',content:'DESCRIÇÃO CLÍNICA ANÔNIMA / OBJETIVO DO FARMACÊUTICO:\n'+question}
-      ],
-      response_format:{type:'json_schema',json_schema:FORMULA_SCHEMA},
-      max_tokens:2600,temperature:0.15
-    });
-    let candidate=result?.response;
-    if(typeof candidate==='string'){
-      try{candidate=JSON.parse(candidate)}catch(_){}
-    }
+    const candidate=await generateClinicalDraft(env.AI,assistantPrompt(verifiedSources),question);
     const draft=normalizeDraft(candidate,verifiedSources,question);
     if(!draft)return reply({error:'O modelo não retornou uma proposta estruturada válida; nenhuma formulação foi gerada.'},502);
     const answer=draftAsText(draft);
@@ -266,7 +256,11 @@ async function analyze(request,env){
         liveAnvisa.items.length?'Páginas oficiais da Anvisa consultadas online; monografias integrais ainda não indexadas':
         'Compêndios Anvisa ainda não disponíveis no índice científico interno',
       model:MODEL,requiresProfessionalReview:true});
-  }catch(_){return reply({error:'A IA não respondeu; nenhuma recomendação foi produzida'},502)}
+  }catch(error){
+    const limited=[402,403,429].includes(Number(error?.status??error?.statusCode))||/quota|neurons|rate limit|capacity|5035/i.test(String(error?.message||''));
+    if(limited)return reply({error:'A IA está indisponível ou atingiu o limite da franquia. Nenhuma recomendação foi produzida; tente mais tarde.'},503);
+    return reply({error:'A IA não respondeu; nenhuma recomendação foi produzida'},502);
+  }
 }
 // Verificação real solicitada pelo farmacêutico. Sem dados de pacientes e sem gasto de IA em GET.
 async function scientificConnectivity(env){
@@ -285,7 +279,7 @@ async function scientificConnectivity(env){
       anvisaOnline:{status:anvisaOnline.status,checked:anvisaOnline.checked,reachable:anvisaOnline.reachable,
         retrievedContext:anvisaOnline.items.length,fullMonographs:false},
       consensus:{status:env.CONSENSUS_API_KEY?'key_configured_not_tested':'not_configured'},
-      workersAI:{status:env.AI&&typeof env.AI.run==='function'?'binding_configured_not_tested':'not_configured'},
+      workersAI:{model:MODEL,reasoning:GPT_OSS_REASONING,status:env.AI&&typeof env.AI.run==='function'?'binding_configured_not_tested':'not_configured'},
       clinicalRecords:{status:'not_ready_do_not_enter_real_patients'},
       version:RELEASE,
     serverTime:new Date().toISOString()
@@ -329,7 +323,7 @@ async function scientificConnectivity(env){
     anvisaOnline:{status:anvisaOnline.status,checked:anvisaOnline.checked,reachable:anvisaOnline.reachable,
       retrievedContext:anvisaOnline.items.length,fullMonographs:false},
     consensus:{status:env.CONSENSUS_API_KEY?'key_configured_not_tested':'not_configured'},
-    workersAI:{status:env.AI&&typeof env.AI.run==='function'?'binding_configured_not_tested':'not_configured'},
+    workersAI:{model:MODEL,reasoning:GPT_OSS_REASONING,status:env.AI&&typeof env.AI.run==='function'?'binding_configured_not_tested':'not_configured'},
     clinicalRecords:{status:'not_ready_do_not_enter_real_patients'},
     version:RELEASE,
     serverTime:new Date().toISOString()
@@ -348,10 +342,11 @@ async function scientificSelftest(request,env){
   const result=await analyze(internal,env);
   const data=await result.json();
   return reply({
-    passed:result.ok&&!!data.draft&&Array.isArray(data.sources)&&data.sources.length>0,
+    passed:result.ok&&data.model===MODEL&&!!data.draft&&Array.isArray(data.sources)&&data.sources.length>0,
+    model:MODEL,reasoning:GPT_OSS_REASONING,
     stages:{
       pubmed:result.ok||data.sourceStatus?.pubmed==='ok'?'evidence_found':'not_confirmed',
-      workersAI:result.ok?'structured_response_received':'not_confirmed',
+      workersAI:result.ok&&data.model===MODEL&&data.draft?'structured_response_received':'not_confirmed',
       officialIndex:data.sourceStatus?.internal||'not_verified',
       consensus:'not_tested_no_call'
     },
@@ -442,8 +437,8 @@ export default {
     }
     if(!identity)return reply({error:'Acesso profissional não autenticado pelo Cloudflare Access'},401);
     if(url.pathname==='/api/capabilities'&&request.method==='GET'){
-      return reply({ready:!!env.AI,science:'Europe PMC (resumos indexados no PubMed)',
-        official:OFFICIAL,model:MODEL,version:RELEASE,clinicalRecordStorage:!!env.CLINICAL_RECORDS,authenticated:true,
+      return reply({ready:typeof env.AI?.run==='function',science:'Europe PMC (resumos indexados no PubMed)',
+        official:OFFICIAL,model:MODEL,reasoning:GPT_OSS_REASONING,version:RELEASE,clinicalRecordStorage:!!env.CLINICAL_RECORDS,authenticated:true,
         internalScienceIndex:env.SCIENCE_LIBRARY?'durable_sqlite_configured':env.SCIENCE_DB?'binding_configured':'not_configured',consensus:env.CONSENSUS_API_KEY?'key_configured':'not_configured',
         formulaDraft:'structured_review_only',automaticAnvisaOnline:true,
         anvisaOnlineCoverage:'institutional_pages_only_no_full_monographs'})

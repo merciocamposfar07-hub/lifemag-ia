@@ -24,7 +24,7 @@ const formula={decision:'draft',objective:'Profilaxia da enxaqueca',
 const fakeDatabase={prepare:sql=>({first:async()=>({
  documents:sql.includes('COUNT(DISTINCT')?2:0,passages:4
 })})};
-const env={AI:{run:async()=>{aiCalls++;return {response:formula}}},
+const env={AI:{run:async()=>{aiCalls++;return {status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(formula)}]}]}}},
  SCIENCE_DB:fakeDatabase};
 const createRequest=(route,method='GET')=>new Request(origin+route,{method});
 async function tests(){
@@ -63,6 +63,7 @@ async function tests(){
    assert.equal(payload.officialIndex.approvedDocuments,2);
    assert.equal(payload.officialIndex.approvedPassages,4);
    assert.equal(payload.consensus.status,'not_configured');
+   assert.equal(payload.workersAI.model,'@cf/openai/gpt-oss-120b');
    assert.equal(aiCalls,0);
   }],
   ['autoteste usa dados fictícios e chama IA quando solicitado',async()=>{
@@ -71,6 +72,8 @@ async function tests(){
    const payload=await response.json();
    assert.equal(response.status,200);
    assert.equal(payload.passed,true);
+   assert.equal(payload.model,'@cf/openai/gpt-oss-120b');
+   assert.equal(payload.reasoning,'high');
    assert.equal(payload.sourceCount,1);
    assert.equal(payload.draftDecision,'draft');
    assert.equal(aiCalls,1);

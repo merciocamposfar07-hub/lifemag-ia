@@ -1,6 +1,6 @@
 # LifeMag IA — Prescrição Magistral Inteligente
 
-**Status:** v0.6.2 • Conversa Inteligente com PubMed e Consensus complementar sob cota; banco clínico SQLite separado por profissional (Cloudflare Access). Testes automáticos aprovados. Uso com pacientes reais requer verificação funcional autenticada, revisão de privacidade e validação farmacêutica; a IA gera rascunhos, não prescrições autônomas.
+**Status:** v0.6.8 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
 
 Este repositório contém o código-fonte do LifeMag IA, **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
 
@@ -206,3 +206,12 @@ O recurso de importação Anvisa permanece técnico, fora do fluxo obrigatório 
 ### v0.6.2 — verificação não invasiva do banco clínico
 
 O Worker oferece `POST /api/clinical/selftest` com Cloudflare Access e validação de origem. A rota grava e lê **apenas um registro sintético vazio**, num Durable Object cujo identificador difere do prontuário do farmacêutico. O app protegido testa automaticamente essa gravação juntamente com a leitura de `GET /api/clinical/state`, antes de liberar o cadastro. O autoteste não verifica o atendimento clínico nem aprova a conformidade LGPD; permite distinguir backend indisponível de banco gravável. Nenhuma informação de pacientes é usada nesse autoteste.
+
+## v0.6.8 — substituição do motor generativo por GPT-OSS-120B
+
+- Modelo único: `@cf/openai/gpt-oss-120b` (Cloudflare Workers AI); não há fallback para o modelo anterior nem API externa da OpenAI. Nenhum plano pago ou faturamento foi ativado. O serviço gratuito compartilha a franquia da conta; se exceder a cota, não gera proposta.
+- Usa o formato Responses API do binding existente, raciocínio alto, limite de 6.000 tokens de saída e uma única chamada por consulta. A resposta final deve ser JSON completo e satisfazer o schema local; conteúdo de raciocínio, recusas, saídas truncadas e respostas inválidas são descartados.
+- Mantidos PubMed/Europe PMC, evidências, filtros clínicos, revisão farmacêutica e bloqueio de receituário autônomo. Sem mudanças no banco, cadastros, demais aplicativos ou infraestrutura de cobrança.
+- Central Científica inclui o identificador do modelo configurado e o do autoteste com caso fictício. Diagnóstico por GET não aciona inferência.
+- Testes automatizados usam respostas simuladas no novo formato; não provam capacidade clínica nem execução na Cloudflare. Publicação autenticada, teste real com caso fictício, conferência da franquia gratuita e validação clínica continuam obrigatórios.
+- Documentação da Cloudflare: https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/ e https://developers.cloudflare.com/workers-ai/platform/pricing/.

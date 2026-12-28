@@ -2,6 +2,14 @@
 const assert=require('node:assert/strict');
 const URL_WORKER='https://lifemag-ia-clinico.example.com';
 const originalFetch=globalThis.fetch;
+const expectedModel='@cf/openai/gpt-oss-120b';
+function gptResult(value){
+ return {status:'completed',output:[
+  {type:'reasoning',summary:[]},
+  {type:'message',role:'assistant',status:'completed',
+   content:[{type:'output_text',text:typeof value==='string'?value:JSON.stringify(value)}]}
+ ]};
+}
 const mockArticles={resultList:{result:[
   {source:'MED',id:'12345678',title:'Review of riboflavin in migraine prevention',
    abstractText:'This review summarizes published clinical trials of riboflavin for migraine prophylaxis; evidence remains heterogeneous.',
@@ -17,7 +25,7 @@ globalThis.fetch=async url=>{
 async function tests(){
  const {default:worker,searchEvidence,buildEuropePmcQuery}=await import('../worker/index.js');
  const env={
-  AI:{run:async()=>({response:{decision:'insufficient_info',objective:'revisão bibliográfica',formula_name:'Em avaliação',quantity:'a definir',pharmaceutical_form:'a definir',route:'a definir',ingredients:[],posology:'a definir',meal_relation:'a definir',daily_schedule:'a definir',initial_duration_days:0,reassessment_days:0,extension_criteria:'revisão profissional',monitoring:[],interactions:[],contraindications:[],missing_information:['necessária avaliação clínica'],red_flags:[],limitations:['fontes resumidas']}})}
+  AI:{run:async(model,payload)=>{assert.equal(model,expectedModel);assert.equal(payload.reasoning.effort,'high');assert.equal(payload.stream,false);assert.equal(payload.max_output_tokens,6000);assert.match(payload.input[0].content,/JSON/);assert.equal(payload.input[1].role,'user');return gptResult({decision:'insufficient_info',objective:'revisão bibliográfica',formula_name:'Em avaliação',quantity:'a definir',pharmaceutical_form:'a definir',route:'a definir',ingredients:[],posology:'a definir',meal_relation:'a definir',daily_schedule:'a definir',initial_duration_days:0,reassessment_days:0,extension_criteria:'revisão profissional',monitoring:[],interactions:[],contraindications:[],missing_information:['necessária avaliação clínica'],red_flags:[],limitations:['fontes resumidas']})}}
  };
  const access={
   access:{aud:'aud-exclusivo-lifemag',getIdentity:async()=>({email:'farmaceutico@example.org'})}
@@ -206,7 +214,7 @@ async function tests(){
       red_flags:[],limitations:['Dose estudada não comprova benefício individual']
      };
      let aiUsed=false;
-     const clinical={...env,AI:{run:async()=>{aiUsed=true;return {response:candidate}}}};
+     const clinical={...env,AI:{run:async()=>{aiUsed=true;return gptResult(candidate)}}};
      const question='Cansaço, fadiga e indisposição';
      const response=await worker.fetch(request('/api/assist',{method:'POST',
        body:{question,useConsensus:'auto'}}),clinical,access);
@@ -259,7 +267,7 @@ async function tests(){
     const r=await worker.fetch(request('/api/capabilities'),env,access);
     assert.equal(r.status,200);const x=await r.json();
     assert.equal(x.authenticated,true);assert.equal(x.ready,true);
-    assert.equal(x.clinicalRecordStorage,false);
+    assert.equal(x.clinicalRecordStorage,false);assert.equal(x.model,expectedModel);assert.equal(x.reasoning,'high');
   }],
   ['filtro opcional de e-mails bloqueia demais usuários',async()=>{
     const r=await worker.fetch(request('/api/capabilities'),{...env,ALLOWED_EMAILS:'outro@example.org'},access);
@@ -333,13 +341,14 @@ async function tests(){
       body:{question:'Riboflavin for migraine prophylaxis in adults'}}),env,access);
     assert.equal(r.status,200);const x=await r.json();
     assert.equal(x.requiresProfessionalReview,true);
+    assert.equal(x.model,expectedModel);assert.equal(x.draft.canIssuePrescription,false);
     assert.equal(x.sources.length,1);
     assert.equal(x.sources[0].url,'https://pubmed.ncbi.nlm.nih.gov/12345678/');
     assert.ok(!('abstract' in x.sources[0]));
   }],
   ['modelo entrega primeiro quadro estruturado com posologia, refeições e duração',async()=>{
     const formula={decision:'draft',objective:'profilaxia da enxaqueca',
-      formula_name:'Riboflavina em avaliação',pharmaceutical_form:'cápsulas',
+      formula_name:'Riboflavina em avaliação',quantity:'a definir',pharmaceutical_form:'cápsulas',
       route:'oral',
       ingredients:[{name:'Riboflavina',chemical_form:'Riboflavina',dose_value:'400',
         dose_unit:'mg',role:'MOTOR',rationale:'Estudo de profilaxia',references:['1']}],
@@ -348,7 +357,7 @@ async function tests(){
       extension_criteria:'revisão clínica',monitoring:[],interactions:[],contraindications:[],
       missing_information:[],red_flags:[],limitations:['resumo']
     };
-    const e={...env,AI:{run:async()=>({response:formula})}};
+    const e={...env,AI:{run:async()=>gptResult(formula)}};
     const r=await worker.fetch(request('/api/assist',{method:'POST',body:{
       question:'Mulher, 35 anos, 70 kg, sem medicamentos, sem alergias, sem doenças conhecidas, enxaqueca e riboflavina.'
     }}),e,access);
@@ -360,7 +369,7 @@ async function tests(){
     assert.equal(d.draft.canIssuePrescription,false);
   }],
   ['sintomas isolados não liberam receita individual',async()=>{
-    const formula={decision:'draft',objective:'enxaqueca',formula_name:'Em avaliação',
+    const formula={decision:'draft',objective:'enxaqueca',formula_name:'Em avaliação',quantity:'a definir',
       pharmaceutical_form:'cápsulas',route:'oral',
       ingredients:[{name:'Riboflavina',chemical_form:'riboflavina',dose_value:'400',
         dose_unit:'mg',role:'MOTOR',rationale:'estudo',references:['1']}],
@@ -369,7 +378,7 @@ async function tests(){
       extension_criteria:'reavaliar',monitoring:[],interactions:[],
       contraindications:[],missing_information:[],red_flags:[],limitations:[]
     };
-    const e={...env,AI:{run:async()=>({response:formula})}};
+    const e={...env,AI:{run:async()=>gptResult(formula)}};
     const r=await worker.fetch(request('/api/assist',{method:'POST',body:{
       question:'Paciente apresenta enxaqueca e deseja formulação de riboflavina'
     }}),e,access);
@@ -383,8 +392,31 @@ async function tests(){
   ['saída livre não é aceita como proposta magistral',async()=>{
     const r=await worker.fetch(request('/api/assist',{method:'POST',body:{
       question:'Evidências de riboflavina e prevenção de enxaqueca em adultos'
-    }}),{...env,AI:{run:async()=>({response:'Um texto solto sem composição.'})}},access);
+    }}),{...env,AI:{run:async()=>gptResult('Um texto solto sem composição.')}},access);
     assert.equal(r.status,502);
+  }],
+  ['GPT-OSS recusa JSON incompleto, raciocínio sem resposta, truncamento e recusa',async()=>{
+    const variants=[
+      gptResult({decision:'draft'}),
+      {status:'completed',output:[{type:'reasoning',summary:[]}]},
+      {...gptResult('{"decision":"draft"}'),status:'incomplete'},
+      {status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'refusal',refusal:'sem resposta'}]}]},
+      {response:{decision:'draft'}}
+    ];
+    for(const output of variants){
+      const r=await worker.fetch(request('/api/assist',{method:'POST',body:{
+        question:'Evidências de riboflavina em adultos'
+      }}),{...env,AI:{run:async()=>output}},access);
+      assert.equal(r.status,502);const data=await r.json();assert.ok(!data.draft);
+    }
+  }],
+  ['limite do provedor não aciona fallback ou gera recomendação',async()=>{
+    let calls=0;
+    const r=await worker.fetch(request('/api/assist',{method:'POST',body:{
+      question:'Evidências de riboflavina em adultos'
+    }}),{...env,AI:{run:async model=>{calls++;assert.equal(model,expectedModel);throw Object.assign(Error('quota'),{status:429})}}},access);
+    assert.equal(r.status,503);assert.equal(calls,1);
+    const data=await r.json();assert.ok(!data.draft);assert.match(data.error,/franquia/);
   }],
   ['ausência de estudos impede resposta não fundamentada',async()=>{
     noArticles=true;
