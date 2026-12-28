@@ -42,7 +42,9 @@
   },
   "vars": {
     "FORMCLIN_PIN_AUTH": "enabled",
-    "FORMCLIN_PUBLIC_HOST": "lifemag-ia-clinico.merciocamposfar07.workers.dev"
+    "FORMCLIN_PUBLIC_HOST": "lifemag-ia-clinico.merciocamposfar07.workers.dev",
+    "FORMCLIN_INVITE_HASH": "444ba88e5bf7a2b026108c7326e1af99e9ce0ee3855ac9abdc62dcd8c9b4f7e1",
+    "FORMCLIN_INVITE_EXPIRES": "1798736619"
   },
   "keep_vars": true
 }

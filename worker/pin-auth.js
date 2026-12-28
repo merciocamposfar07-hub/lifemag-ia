@@ -48,6 +48,20 @@ export class PinStore{
    return {ok:true,changed:true};
   });
  }
+ // O Worker já verificou o convite criptográfico antes de chamar este RPC.
+ // Não pode substituir conta existente, mesmo se o convite ainda estiver válido.
+ async activate(email,pin){
+  if(!validEmail(email)||!validPin(pin))return {ok:false,status:422};
+  if(this.account())return {ok:false,status:409};
+  const salt=random(16),pinHash=await derive(pin,salt),token=random(32),tokenHash=await digest(token);
+  return this.storage.transactionSync(()=>{
+   if(this.account())return {ok:false,status:409};
+   this.sql.exec('INSERT INTO pin_account (id,email,salt,pin_hash,fail_count,lock_until) VALUES (1,?,?,?,0,0)',email,salt,pinHash);
+   this.sql.exec('INSERT INTO pin_provision (id,revision) VALUES (1,1) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision');
+   this.sql.exec('INSERT INTO pin_sessions (token_hash,expires) VALUES (?,?)',tokenHash,Date.now()+SESSION_MS);
+   return {ok:true,token};
+  });
+ }
  async login(pin){
   if(typeof pin!=='string'||!/^\d{6,12}$/.test(pin))return {ok:false,status:401};
   // Reserva a tentativa ANTES da operação assíncrona; concorrência não contorna limite.
@@ -108,11 +122,11 @@ const json=(error,status)=>new Response(JSON.stringify({error}),{status,headers:
 const redirect=(extra={})=>new Response(null,{status:303,headers:{...headers,location:'/',...extra}});
 const escape=s=>String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function page({mode='login',message='',status=200}={}){
- const form=mode==='login';
- const title=form?'Acesse o FormClin':'Acesso ainda não configurado';
- const text=form?'Informe seu PIN. O acesso será mantido neste dispositivo.':'A configuração administrativa do PIN ainda não foi concluída. Os dados continuam bloqueados.';
- const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#072449"><title>FormClin — '+title+'</title><link rel="icon" href="/assets/icone-oficial-escuro.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#07182b;color:#fff;font:18px system-ui,sans-serif;padding:24px}main{width:min(100%,420px);border:1px solid #41617e;background:#0b2542;border-radius:20px;padding:28px;box-shadow:0 12px 45px #0005}img{display:block;width:84px;height:84px;margin:0 auto 16px;border-radius:19px}h1{text-align:center;font-size:30px;margin:0 0 12px}p{line-height:1.5;color:#f1f5f9}label{display:block;font-weight:700;margin:20px 0 8px}input,button{width:100%;border-radius:12px;font:inherit;min-height:58px}input{padding:12px;background:#06192d;color:#fff;border:2px solid #8ba8c6;font-size:24px;letter-spacing:.18em}button{margin-top:22px;border:0;background:#55ded4;color:#041f31;font-weight:800;cursor:pointer}a{color:#7af0e7}small{display:block;color:#d3e6f5;margin-top:16px;font-size:15px}.error{padding:12px;background:#61282c;border:1px solid #ffaca4;border-radius:10px;color:#fff}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #ffda85;outline-offset:3px}</style></head><body><main><img src="/assets/icone-oficial-escuro.png" alt="FormClin"><h1>'+title+'</h1><p>'+text+'</p>'+(message?'<p class="error" role="alert">'+escape(message)+'</p>':'')+(form?'<form method="post" action="/auth/login"><label for="pin">PIN</label><input id="pin" name="pin" required type="password" inputmode="numeric" autocomplete="current-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}"><button type="submit">Entrar</button></form><small>Use apenas em dispositivo pessoal protegido. Para sair, encerre a sessão nas configurações.</small>':'')+'</main></body></html>';
- return new Response(html,{status,headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+ const form=mode==='login',activate=mode==='activate';
+ const title=activate?'Crie seu PIN':form?'Acesse o FormClin':'Acesso ainda não configurado';
+ const text=activate?'Defina seu PIN pessoal. Você não precisará usar e-mail para acessar o FormClin.':form?'Informe seu PIN. O acesso será mantido neste dispositivo.':'O PIN inicial ainda não foi definido. Os dados continuam bloqueados.';
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#072449"><title>FormClin — '+title+'</title><link rel="icon" href="/assets/icone-oficial-escuro.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#07182b;color:#fff;font:18px system-ui,sans-serif;padding:24px}main{width:min(100%,420px);border:1px solid #41617e;background:#0b2542;border-radius:20px;padding:28px;box-shadow:0 12px 45px #0005}img{display:block;width:84px;height:84px;margin:0 auto 16px;border-radius:19px}h1{text-align:center;font-size:30px;margin:0 0 12px}p{line-height:1.5;color:#f1f5f9}label{display:block;font-weight:700;margin:20px 0 8px}input,button{width:100%;border-radius:12px;font:inherit;min-height:58px}input{padding:12px;background:#06192d;color:#fff;border:2px solid #8ba8c6;font-size:24px;letter-spacing:.18em}button{margin-top:22px;border:0;background:#55ded4;color:#041f31;font-weight:800;cursor:pointer}a{color:#7af0e7}small{display:block;color:#d3e6f5;margin-top:16px;font-size:15px}.error{padding:12px;background:#61282c;border:1px solid #ffaca4;border-radius:10px;color:#fff}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #ffda85;outline-offset:3px}</style></head><body><main><img src="/assets/icone-oficial-escuro.png" alt="FormClin"><h1>'+title+'</h1><p>'+text+'</p>'+(message?'<p class="error" role="alert">'+escape(message)+'</p>':'')+(form?'<form method="post" action="/auth/login"><label for="pin">PIN</label><input id="pin" name="pin" required type="password" inputmode="numeric" autocomplete="current-password" minlength="6" maxlength="12" pattern="[0-9]{6,12}"><button type="submit">Entrar</button></form><small>Use apenas em dispositivo pessoal protegido. Para sair, encerre a sessão nas configurações.</small>':'')+(activate?'<form id="activation" method="post" action="/auth/activate"><input id="invite" name="invite" type="hidden"><label for="pin">Novo PIN</label><input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}"><label for="confirm">Confirme o PIN</label><input id="confirm" name="confirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}"><p id="activation-message" aria-live="polite"></p><button id="activate-button" type="submit" disabled>Criar PIN e entrar</button></form><small>Escolha de preferência 8 ou mais dígitos, sem sequências óbvias. Não compartilhe seu convite ou PIN.</small><script src="/auth/invite.js" defer></script>':'')+'</main></body></html>';
+ return new Response(html,{status,headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 const originOk=(r,url)=>r.headers.get('origin')===url.origin;
 async function pinForm(request){
@@ -129,8 +143,8 @@ async function pinForm(request){
  const bytes=new Uint8Array(total);let offset=0;
  for(const part of parts){bytes.set(part,offset);offset+=part.byteLength}
  const fields=new URLSearchParams(new TextDecoder().decode(bytes));
- if(fields.getAll('pin').length!==1)return null;
- return {pin:fields.get('pin')};
+ if(fields.getAll('pin').length!==1||fields.getAll('confirm').length>1||fields.getAll('invite').length>1)return null;
+ return {pin:fields.get('pin'),confirm:fields.get('confirm'),invite:fields.get('invite')};
 }
 const PUBLIC=new Set(['/apple-touch-icon.png','/assets/icone-oficial-escuro.png','/manifest.webmanifest']);
 // O Secret só é lido no servidor. Seu valor não vai a logs, respostas ou código cliente.
@@ -144,11 +158,47 @@ function adminConfig(raw){
   return {owner,pin:value.pin,revision:value.revision};
  }catch(_){return null}
 }
+// Convite de ativação: compromisso SHA-256 de 256 bits aleatórios + identidade interna.
+// O token integral só é entregue ao proprietário; nunca se grava no repositório.
+function inviteEnabled(env){
+ const until=Number(env.FORMCLIN_INVITE_EXPIRES)*1000;
+ return isToken(env.FORMCLIN_INVITE_HASH)&&Number.isSafeInteger(until)&&until>Date.now();
+}
+async function inviteOwner(raw,env){
+ if(!inviteEnabled(env)||typeof raw!=='string'||!/^[A-Za-z0-9_-]{85,512}$/.test(raw))return null;
+ if(!equal(await digest(raw),env.FORMCLIN_INVITE_HASH))return null;
+ try{
+  const normalized=raw.replace(/-/g,'+').replace(/_/g,'/');
+  const decoded=atob(normalized+'='.repeat((4-normalized.length%4)%4));
+  const separator=decoded.indexOf('|');
+  if(separator!==64||!isToken(decoded.slice(0,separator)))return null;
+  const owner=decoded.slice(separator+1);
+  return validEmail(owner)?owner:null;
+ }catch(_){return null}
+}
+const activationScript=`'use strict';
+const form=document.getElementById('activation');
+const msg=document.getElementById('activation-message');
+const invite=location.hash.slice(1);
+if(/^[A-Za-z0-9_-]{85,512}$/.test(invite)){
+ document.getElementById('invite').value=invite;
+ history.replaceState(null,'',location.pathname);
+ document.getElementById('activate-button').disabled=false;
+}else{msg.textContent='Abra o convite privado recebido para definir seu PIN.';}
+form.addEventListener('submit',event=>{
+ const first=document.getElementById('pin').value,second=document.getElementById('confirm').value;
+ if(first!==second){event.preventDefault();msg.textContent='Os PINs precisam ser iguais.';return}
+ if(!/^[0-9]{6,12}$/.test(first)||/^([0-9])\\1+$/.test(first)||['123456','654321','1234567','12345678','123456789','0123456789','1234567890','123456789012'].includes(first)){
+  event.preventDefault();msg.textContent='Escolha de 6 a 12 dígitos que não sejam óbvios.';
+ }
+});
+`;
 export async function authorizePinRequest(request,env,serveStatic){
  const url=new URL(request.url),path=url.pathname,method=request.method;
  if(url.protocol!=='https:'||!env.FORMCLIN_PUBLIC_HOST||url.hostname!==env.FORMCLIN_PUBLIC_HOST||url.port)
   return {response:json('Endereço do aplicativo não autorizado',404)};
  if(PUBLIC.has(path)&&['GET','HEAD'].includes(method))return {response:serveStatic(request)};
+ if(path==='/auth/invite.js'&&method==='GET')return {response:new Response(activationScript,{headers:{...headers,'content-type':'application/javascript; charset=utf-8','content-security-policy':"default-src 'none'"}})};
  try{
   const store=env.CLINICAL_RECORDS?.getByName('formclin-pin-auth-v1');
   if(!store)return {response:json('Autenticação temporariamente indisponível',503)};
@@ -160,12 +210,27 @@ export async function authorizePinRequest(request,env,serveStatic){
    const provisioned=await store.pinProvision(config.owner,config.pin,config.revision);
    if(!provisioned?.ok)return {response:page({mode:'unavailable',status:503})};
   }
+  if(path==='/ativar'&&method==='GET'){
+   const state=await store.pinStatus();
+   if(state.enrolled)return {response:redirect()};
+   return {response:inviteEnabled(env)?page({mode:'activate'}):page({mode:'unavailable',message:'Convite indisponível ou expirado.',status:403})};
+  }
   if(path.startsWith('/auth/')){
    if(method!=='POST')return {response:json('Método não permitido',405)};
    if(!originOk(request,url))return {response:json('Origem não autorizada',403)};
    if(path==='/auth/logout'){
     await store.pinLogout(tokenFrom(request));
     return {response:new Response(null,{status:204,headers:{...headers,'set-cookie':cookie('',0)}})};
+   }
+   if(path==='/auth/activate'){
+    const values=await pinForm(request);
+    const owner=values?await inviteOwner(values.invite,env):null;
+    if(!owner)return {response:page({mode:'unavailable',message:'Convite inválido ou expirado. Abra o link privado original.',status:403})};
+    if(!validPin(values.pin)||values.pin!==values.confirm)
+     return {response:page({mode:'unavailable',message:'PIN inválido ou confirmação diferente. Reabra o convite para tentar novamente.',status:422})};
+    const result=await store.pinActivate(owner,values.pin);
+    if(result.ok&&isToken(result.token))return {response:redirect({'set-cookie':cookie(result.token)})};
+    return {response:redirect()};
    }
    if(path!=='/auth/login')return {response:json('Rota desconhecida',404)};
    const values=await pinForm(request);

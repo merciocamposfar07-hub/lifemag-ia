@@ -205,3 +205,66 @@ await check('PIN: falha de banco de autenticação bloqueia acesso mesmo com Acc
  assert.equal(r.status,503);
 });
 console.log('PIN: 9 verificações da sessão e provisionamento administrativo com SQLite e Web Crypto reais');
+
+// Convite inicial de uso único: o token do teste não corresponde a credencial de produção.
+const inviteStore=makeStore(),invitedStores=new Map();
+const invitedOwner='convite@example.org';
+const invite=Buffer.from('f'.repeat(64)+'|'+invitedOwner).toString('base64url');
+const inviteDigest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(invite))).toString('hex');
+const invitationEnv={...env,FORMCLIN_INVITE_HASH:inviteDigest,FORMCLIN_INVITE_EXPIRES:String(Math.floor(Date.now()/1000)+3600),
+ CLINICAL_RECORDS:{getByName(name){
+  if(name==='formclin-pin-auth-v1')return inviteStore;
+  if(!invitedStores.has(name))invitedStores.set(name,makeStore());
+  return invitedStores.get(name);
+ }}};
+const inviteCall=(path,method,fields,headers={})=>worker.fetch(req(path,method,fields,headers),invitationEnv,{});
+let invitedSession;
+await check('Convite: tela de ativação não revela segredo, APIs continuam fechadas',async()=>{
+ const entry=await inviteCall('/ativar');
+ assert.equal(entry.status,200);
+ const html=await entry.text();
+ assert.match(html,/Crie seu PIN/);
+ assert.doesNotMatch(html,new RegExp(invite));
+ assert.doesNotMatch(html,new RegExp(inviteDigest));
+ const script=await (await inviteCall('/auth/invite.js')).text();
+ assert.doesNotMatch(script,new RegExp(invite));
+ assert.match(script,/location.hash/);
+ assert.doesNotThrow(()=>new Function(script));
+ assert.equal((await inviteCall('/api/clinical/state')).status,401);
+});
+await check('Convite: token incorreto, origem externa, PIN fraco e confirmação diferente são recusados',async()=>{
+ const body={invite,pin,confirm:pin};
+ assert.equal((await inviteCall('/auth/activate','POST',{...body,invite:'a'.repeat(100)})).status,403);
+ assert.equal((await inviteCall('/auth/activate','POST',body,{origin:'https://externo.example'})).status,403);
+ assert.equal((await inviteCall('/auth/activate','POST',{...body,pin:'000000',confirm:'000000'})).status,422);
+ assert.equal((await inviteCall('/auth/activate','POST',{...body,confirm:changedPin})).status,422);
+ assert.equal((await inviteStore.pinStatus()).enrolled,false);
+ const expires=invitationEnv.FORMCLIN_INVITE_EXPIRES;
+ invitationEnv.FORMCLIN_INVITE_EXPIRES=String(Math.floor(Date.now()/1000)-1);
+ assert.equal((await inviteCall('/auth/activate','POST',body)).status,403);
+ invitationEnv.FORMCLIN_INVITE_EXPIRES=expires;
+});
+await check('Convite: duas ativações simultâneas só criam uma sessão e a mesma identidade clínica',async()=>{
+ const body={invite,pin,confirm:pin};
+ const attempts=await Promise.all([inviteCall('/auth/activate','POST',body),inviteCall('/auth/activate','POST',body)]);
+ const successful=attempts.filter(r=>r.headers.has('set-cookie'));
+ assert.equal(successful.length,1);invitedSession=getCookie(successful[0]);
+ const expected='professional-'+Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(invitedOwner))).toString('hex');
+ const earlier=invitationEnv.CLINICAL_RECORDS.getByName(expected);
+ assert.equal((await earlier.save({revision:0,state:example()})).ok,true);
+ const clinical=await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession});
+ assert.equal((await clinical.json()).state.patients[0].name,person.name);
+ assert.equal(invitedStores.size,1);
+});
+await check('Convite: não pode ser reutilizado para alterar PIN ou criar login, mesmo após logout',async()=>{
+ const replay=await inviteCall('/auth/activate','POST',{invite,pin:changedPin,confirm:changedPin});
+ assert.equal(replay.status,303);assert.equal(replay.headers.has('set-cookie'),false);
+ assert.equal((await inviteCall('/ativar')).status,303);
+ assert.equal((await inviteCall('/auth/login','POST',{pin:changedPin})).status,401);
+ const login=await inviteCall('/auth/login','POST',{pin});assert.equal(login.status,303);
+ assert.ok(getCookie(login));
+ const logout=await inviteCall('/auth/logout','POST',undefined,{cookie:invitedSession});
+ assert.equal(logout.status,204);
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession})).status,401);
+});
+console.log('Convite privado inicial: 4 verificações adicionais concluídas');

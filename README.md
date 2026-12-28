@@ -1,6 +1,6 @@
 # FormClin — Inteligência Clínica e Magistral
 
-**Status:** v0.7.1 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
+**Status:** v0.7.2 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
 
 Este repositório contém o código-fonte do FormClin (anteriormente LifeMag IA), **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
 
@@ -231,13 +231,13 @@ A integração direta Cloudflare Workers Builds deve ter acesso ao repositório 
 
 Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 
-## v0.7.1 — acesso exclusivamente por PIN, sem login de e-mail
+## v0.7.2 — ativação do PIN diretamente no FormClin
 
-- Esta versão substitui o plano de configuração v0.7.0: não exige login no Cloudflare Access para cadastrar PIN, nem para recuperar o acesso. O login público permite somente inserir PIN. A criação e redefinição de credencial são administrativas e não têm rota pública.
-- Criar um Secret (não variável de texto) `FORMCLIN_PIN_CONFIG` no Worker existente, com JSON no formato `{"owner":"IDENTIFICADOR_INTERNO_ANTERIOR","pin":"PIN_ESCOLHIDO","revision":1}`. O campo owner é o e-mail usado como chave interna do prontuário anterior, não é uma credencial pedida no app. Nunca enviar o PIN no chat, GitHub, logs ou screenshots. PIN de 6 a 12 dígitos não óbvios (preferir 8 ou mais).
-- O Secret é consumido apenas no servidor. A provisionação gera salt/hash PBKDF2, mantém a chave clínica original, aplica a revisão atomicamente, invalida sessões em redefinição e não cria sessão autenticada sem verificação do PIN. Sem Secret e sem conta provisionada, o acesso fica bloqueado.
-- Cookie aleatório de 256 bits, Secure/HttpOnly/SameSite=Lax, validade de 30 dias renovável com uso, revogação ao sair e bloqueio progressivo de tentativas. A versão usa a instância SQLite reservada já prevista, sem modificar bindings, nome/URL do Worker ou IA.
-- Sequência: confirmar versão 0.7.1 ativa; cadastrar Secret no painel Settings > Variables and Secrets > Add > Secret > Deploy. Em Domains, retirar apenas Cloudflare Access do endereço de produção workers.dev DESTE Worker; manter workers.dev ativo e previews protegidos. Abrir FormClin diretamente, inserir PIN, fechar/reabrir, verificar prontuário fictício e logout, verificar APIs 401 em sessão anônima. Após confirmar a configuração inicial, remover o Secret temporário do Worker: a credencial derivada permanece em SQLite. Não alterar outros aplicativos.
-- Se esquecer o PIN: cadastrar novo Secret com o mesmo owner, novo PIN e revisão maior (2, 3 etc.); o servidor revoga sessões antigas. Uma configuração com outro owner é rejeitada sem apagar dados. Não usar a revisão anterior para mudar PIN.
-- Testes locais: SQLite e Web Crypto reais; criação/recuperação apenas administrativa, ausência de login externo, sessões persistentes, origem, revogação, limite de tentativas, isolamento e falha fechada. Execução Cloudflare e validação clínica permanecem por confirmar. Sem plano pago novo.
-- Documentação oficial: https://developers.cloudflare.com/workers/configuration/secrets/ e https://developers.cloudflare.com/workers/configuration/cloudflare-access/.
+- Acesso exclusivamente por PIN, sem e-mail, inclusive na configuração inicial. Substitui o procedimento manual inicialmente proposto na v0.7.1.
+- O proprietário recebe um convite privado de uso único com 256 bits aleatórios, compromisso SHA-256 e validade de 72 horas. Apenas o hash e expiração são configurados no repositório; o convite integral fica fora do GitHub. O fragmento do link é removido do histórico visível pelo script de ativação e não é enviado como caminho ou query HTTP. Não publicar nem compartilhar o convite.
+- A página `/ativar` solicita apenas a criação e confirmação do PIN (6–12 dígitos, preferir 8 ou mais). O convite é verificado no servidor e a criação da conta é atômica; não é possível reutilizá-lo, substituir PIN existente nem abrir APIs sem sessão. Preserva a chave de prontuário baseada na identidade interna previamente informada. Sem convite válido ou credencial cadastrada, o sistema permanece bloqueado.
+- Após confirmar a versão 0.7.2 ativa no Cloudflare, desativar apenas Cloudflare Access do endereço de produção workers.dev deste Worker em Domains (sem desabilitar o endereço nem a proteção de previews). Abrir convite privado, criar PIN no próprio aplicativo, confirmar sessão ao fechar/reabrir, verificar prontuário fictício, logout e resposta 401 das APIs sem sessão.
+- Sessão de 30 dias renovada com uso regular; cookie Secure/HttpOnly/SameSite=Lax, revogação ao sair, tokens armazenados como hash e limitação de tentativas. Reutiliza autenticação em instância SQLite segregada; não altera bindings, nome/URL do Worker ou IA.
+- Recuperação administrativa continua possível via Secret temporário `FORMCLIN_PIN_CONFIG` no formato `{"owner":"IDENTIFICADOR_INTERNO_ANTERIOR","pin":"NOVO_PIN","revision":2}`, com revisão crescente. Não é necessário criar este Secret para a ativação normal por convite.
+- Testes locais: 18 conjuntos aprovados (incluindo nove verificações de PIN e quatro novas de convite com SQLite/Web Crypto reais). Validação real do Worker, da IA e validação clínica permanecem por confirmar. Nenhum serviço pago contratado.
+- Referências: https://developers.cloudflare.com/workers/configuration/cloudflare-access/ e https://developers.cloudflare.com/workers/runtime-apis/web-crypto/.

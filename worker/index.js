@@ -12,11 +12,11 @@ import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
 import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from './anvisa-importer.js';
 /* FormClin: assistente científico, protegido por sessão PIN no servidor.
- * A configuração administrativa do PIN usa Secret do Worker, não autenticação por e-mail.
+ * A configuração inicial do PIN usa convite privado de uso único, não autenticação por e-mail.
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.7.1';
+const RELEASE='0.7.2';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
