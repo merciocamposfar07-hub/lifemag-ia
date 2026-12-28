@@ -1,4 +1,5 @@
 import {STATIC_ASSETS} from './assets.generated.mjs';
+import {authorizePinRequest} from './pin-auth.js';
 import {searchIndexedEvidence} from './science-index.js';
 export {LifeMagScientificStore} from './science-do.js';
 export {LifeMagIngestionCoordinator} from './ingestion-coordinator.js';
@@ -10,11 +11,12 @@ import {quickB12VitaminDGuidance} from './quick-nutrients.js';
 import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
 import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from './anvisa-importer.js';
-/* FormClin: assistente científico, protegido pelo Cloudflare Access.
- * A identidade é recebida do runtime em ctx.access; sem autenticação, falha fechado.
+/* FormClin: assistente científico, protegido por sessão PIN no servidor.
+ * Cloudflare Access valida a identidade na configuração/recuperação do PIN.
+ * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.6.9';
+const RELEASE='0.7.0';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -332,7 +334,7 @@ async function scientificConnectivity(env){
 async function scientificSelftest(request,env){
   if(!env.AI||typeof env.AI.run!=='function')
     return reply({passed:false,stage:'workers_ai',reason:'Binding AI não configurado'},503);
-  // A requisição foi autorizada pelo Cloudflare Access antes deste método.
+  // A requisição foi autorizada pela camada de autenticação antes deste método.
   // Pergunta artificial, sem identificação e com dados clínicos suficientes.
   const synthetic='Adulto 35 anos, sexo feminino, 70 kg, sem medicamentos ou suplementos em uso, sem alergias, sem doenças conhecidas, enxaqueca; evidência para riboflavina 400 mg. Revisar eficácia, forma e segurança.';
   const internal=new Request(new URL('/api/assist',request.url),{
@@ -356,7 +358,7 @@ async function scientificSelftest(request,env){
     reason:result.ok?null:String(data.error||'Verificação não concluída').slice(0,160)
   },result.ok?200:result.status);
 }
-// Importação de documento revisado somente pelo profissional já autorizado em Access.
+// Importação de documento revisado somente pelo profissional autenticado.
 // Não aceita PDF bruto ou texto sem edição, licença, identificação e SHA-256 verificados.
 async function importOfficialDocument(request,env,identity){
  if(!env.SCIENCE_LIBRARY)return reply({error:'Biblioteca SQLite não configurada'},503);
@@ -413,6 +415,17 @@ export default {
   },
   async fetch(request,env,ctx){
     const url=new URL(request.url);
+    if(env.FORMCLIN_PIN_AUTH==='enabled'){
+      const gate=await authorizePinRequest(request,env,()=>verifyAccess(request,env,ctx),serveStatic);
+      if(gate.response)return gate.response;
+      const response=await handleAuthenticated(request,env,gate.identity);
+      if(gate.renewCookie){
+        const renewed=new Response(response.body,response);
+        renewed.headers.append('set-cookie',gate.renewCookie);
+        return renewed;
+      }
+      return response;
+    }
     if(url.pathname==='/apple-touch-icon.png'&&(request.method==='GET'||request.method==='HEAD'))
       return serveStatic(request);
     const identity=await verifyAccess(request,env,ctx);
@@ -436,6 +449,11 @@ export default {
         location:'/', 'cache-control':'no-store','referrer-policy':'no-referrer'}});
     }
     if(!identity)return reply({error:'Acesso profissional não autenticado pelo Cloudflare Access'},401);
+    return handleAuthenticated(request,env,identity);
+  }
+};
+async function handleAuthenticated(request,env,identity){
+    const url=new URL(request.url);
     if(url.pathname==='/api/capabilities'&&request.method==='GET'){
       return reply({ready:typeof env.AI?.run==='function',science:'Europe PMC (resumos indexados no PubMed)',
         official:OFFICIAL,model:MODEL,reasoning:GPT_OSS_REASONING,version:RELEASE,clinicalRecordStorage:!!env.CLINICAL_RECORDS,authenticated:true,
@@ -609,6 +627,5 @@ export default {
     if(url.pathname==='/api/assist'&&request.method==='POST')return analyze(request,env);
     if(url.pathname.startsWith('/api/'))return reply({error:'Rota desconhecida'},404);
     return serveStatic(request);
-  }
-};
+}
 export {verifyAccess,searchEvidence,buildEuropePmcQuery,assistantPrompt,serveStatic};

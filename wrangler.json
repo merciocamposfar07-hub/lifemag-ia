@@ -39,5 +39,10 @@
     "crons": [
       "17 * * * *"
     ]
-  }
+  },
+  "vars": {
+    "FORMCLIN_PIN_AUTH": "enabled",
+    "FORMCLIN_PUBLIC_HOST": "lifemag-ia-clinico.merciocamposfar07.workers.dev"
+  },
+  "keep_vars": true
 }

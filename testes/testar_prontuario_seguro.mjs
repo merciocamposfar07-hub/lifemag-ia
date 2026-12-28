@@ -88,3 +88,113 @@ await check('histórico anônimo de conversa permanece após gravação e nova l
 });
 
 console.log('Prontuário clínico privado: 7 verificações em SQLite real');
+
+// Fluxo do PIN real (Web Crypto + SQLite), rotas do Worker e identidade anterior.
+const {default:worker}=await import('../worker/index.js');
+const origin='https://formclin.example.org',owner='farmaceutico@example.org';
+const authStore=makeStore();
+const otherStores=new Map();
+const env={FORMCLIN_PIN_AUTH:'enabled',FORMCLIN_PUBLIC_HOST:'formclin.example.org',
+ CLINICAL_RECORDS:{getByName(name){
+  if(name==='formclin-pin-auth-v1')return authStore;
+  if(!otherStores.has(name))otherStores.set(name,makeStore());
+  return otherStores.get(name);
+ }}};
+const trusted={access:{aud:'autorizacao-de-teste',getIdentity:async()=>({email:owner})}};
+const other={access:{aud:'autorizacao-de-teste',getIdentity:async()=>({email:'outra@example.org'})}};
+const pin='47281639',changedPin='83920547';
+let session,secondSession,newSession;
+function req(path,method='GET',fields,headers={}){
+ return new Request(origin+path,{method,headers:{
+  ...(method==='POST'?{origin,'content-type':'application/x-www-form-urlencoded'}:{}),...headers},
+  ...(fields?{body:new URLSearchParams(fields)}:{})});
+}
+const call=(path,method,fields,headers={},ctx={})=>worker.fetch(req(path,method,fields,headers),env,ctx);
+function getCookie(response){
+ const value=response.headers.get('set-cookie');
+ assert.match(value,/^__Host-formclin_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000$/);
+ return value.split(';')[0];
+}
+await check('PIN: bloqueia APIs e cadastro de PIN por visitante ou cabeçalho forjado',async()=>{
+ assert.equal((await call('/api/clinical/state')).status,401);
+ assert.equal((await call('/api/assist','POST',{pin})).status,401);
+ assert.equal((await call('/','GET')).status,403);
+ assert.equal((await call('/auth/enroll','POST',{pin,confirm:pin},{'cf-access-authenticated-user-email':owner})).status,403);
+ assert.equal((await call('/auth/enroll','POST',{pin,confirm:pin},{origin:'https://outro.example'},trusted)).status,403);
+ assert.equal((await authStore.pinStatus()).enrolled,false);
+});
+await check('PIN: cadastro somente pelo Access, sem PIN padrão; cookie persistente seguro',async()=>{
+ const initial=await call('/','GET',undefined,{},trusted);
+ assert.match(await initial.text(),/Criar PIN de acesso/);
+ assert.equal((await call('/auth/enroll','POST',{pin:'123456',confirm:'123456'},{},trusted)).status,422);
+ assert.equal((await call('/auth/enroll','POST',{pin,confirm:'00000000'},{},trusted)).status,422);
+ const enrolled=await call('/auth/enroll','POST',{pin,confirm:pin},{},trusted);
+ assert.equal(enrolled.status,303);session=getCookie(enrolled);
+ assert.equal((await authStore.pinStatus()).enrolled,true);
+ assert.equal((await call('/auth/enroll','POST',{pin:changedPin,confirm:changedPin},{},other)).status,403);
+});
+await check('PIN: Access sozinho e cookie inválido não acessam API depois de cadastrar PIN',async()=>{
+ assert.equal((await call('/api/capabilities','GET',undefined,{},trusted)).status,401);
+ assert.equal((await call('/api/clinical/state','GET',undefined,{cookie:'__Host-formclin_session='+ 'a'.repeat(64)})).status,401);
+ assert.match(await (await call('/')).text(),/Acesse o FormClin/);
+ const r=await worker.fetch(new Request('https://outro.example.org/'),env,trusted);
+ assert.equal(r.status,404);
+});
+await check('PIN: sessão mantém acesso ao reabrir e usa a mesma identidade clínica existente',async()=>{
+ const name='professional-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(owner))),b=>b.toString(16).padStart(2,'0')).join('');
+ const prior=env.CLINICAL_RECORDS.getByName(name);
+ assert.equal((await prior.save({revision:0,state:example()})).ok,true);
+ for(let count=0;count<3;count++){
+  const root=await call('/','GET',undefined,{cookie:session});
+  assert.equal(root.status,200);assert.match(await root.text(),/<div id="app">/);
+  const clinical=await call('/api/clinical/state','GET',undefined,{cookie:session});
+  assert.equal((await clinical.json()).state.patients[0].name,person.name);
+ }
+ assert.equal(otherStores.size,1);
+ assert.equal((await call('/api/selftest','POST',undefined,{cookie:session,origin:'https://atacante.example'})).status,403);
+});
+await check('PIN: limite de tentativas serializado e login válido em outro dispositivo',async()=>{
+ const login=await call('/auth/login','POST',{pin});assert.equal(login.status,303);secondSession=getCookie(login);
+ const results=await Promise.all(Array.from({length:7},(_,i)=>call('/auth/login','POST',{pin:'9238471'+i})));
+ assert.equal(results.filter(x=>x.status===401).length,5);
+ assert.equal(results.filter(x=>x.status===429).length,2);
+ assert.equal((await call('/auth/login','POST',{pin})).status,429);
+ assert.equal((await call('/api/capabilities','GET',undefined,{cookie:secondSession})).status,200);
+});
+await check('PIN: sair invalida o token no servidor e não afeta outra sessão',async()=>{
+ assert.equal((await call('/auth/logout','POST',undefined,{cookie:session,origin:'https://atacante.example'})).status,403);
+ const logout=await call('/auth/logout','POST',undefined,{cookie:session});
+ assert.equal(logout.status,204);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
+ assert.equal((await call('/api/capabilities','GET',undefined,{cookie:session})).status,401);
+ assert.equal((await call('/api/capabilities','GET',undefined,{cookie:secondSession})).status,200);
+});
+await check('PIN: recuperação só com identidade Access original e revoga todas as sessões sem apagar prontuário',async()=>{
+ assert.equal((await call('/auth/recover','POST',{pin:changedPin,confirm:changedPin})).status,403);
+ assert.equal((await call('/auth/recover','POST',{pin:changedPin,confirm:changedPin},{},other)).status,403);
+ const recovered=await call('/auth/recover','POST',{pin:changedPin,confirm:changedPin},{},trusted);
+ assert.equal(recovered.status,303);newSession=getCookie(recovered);
+ assert.equal((await call('/api/capabilities','GET',undefined,{cookie:secondSession})).status,401);
+ const clinical=await call('/api/clinical/state','GET',undefined,{cookie:newSession});
+ assert.equal((await clinical.json()).state.patients[0].name,person.name);
+ assert.equal((await call('/auth/login','POST',{pin})).status,401);
+ assert.equal((await call('/auth/login','POST',{pin:changedPin})).status,303);
+});
+await check('PIN: sessão expira quando vencida e é renovada no uso normal',async()=>{
+ const realNow=Date.now;const start=realNow();
+ try{
+  Date.now=()=>start+2*86400000;
+  const refresh=await call('/api/capabilities','GET',undefined,{cookie:newSession});
+  assert.equal(refresh.status,200);
+  assert.equal(getCookie(refresh),newSession);
+  Date.now=()=>start+31*86400000;
+  assert.equal((await call('/api/capabilities','GET',undefined,{cookie:newSession})).status,200);
+  Date.now=()=>start+65*86400000;
+  assert.equal((await call('/api/capabilities','GET',undefined,{cookie:newSession})).status,401);
+ }finally{Date.now=realNow}
+});
+await check('PIN: falha de banco de autenticação bloqueia acesso mesmo com Access',async()=>{
+ const r=await worker.fetch(req('/api/clinical/state','GET',undefined,{cookie:newSession}),
+  {...env,CLINICAL_RECORDS:{getByName(){throw Error('unavailable')}}},trusted);
+ assert.equal(r.status,503);
+});
+console.log('PIN: 9 verificações de autenticação com SQLite e Web Crypto reais');

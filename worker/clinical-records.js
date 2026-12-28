@@ -1,8 +1,9 @@
 // Persistência de atendimentos em Durable Object SQL isolado por profissional.
-// O Worker resolve a identidade pelo Cloudflare Access, nunca por email do corpo.
+// O Worker resolve a identidade pela sessão PIN ou identidade validada pelo Access, nunca pelo corpo.
 // Não existe endpoint público para consultar dados de pacientes.
 // Campos e dados de pacientes não são transmitidos para telemetria/logs.
 import {DurableObject} from 'cloudflare:workers';
+import {PinStore} from './pin-auth.js';
 
 export const MAX_CLINICAL_STATE_BYTES=2*1024*1024;
 const normalizeObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
@@ -56,6 +57,13 @@ export class LifeMagClinicalRecords extends DurableObject{
    'visit_count INTEGER NOT NULL);'
   );
  }
+ // Métodos RPC usados APENAS pela instância de autenticação reservada.
+ authStore(){return this._pinStore??=new PinStore(this.ctx.storage)}
+ pinStatus(){return this.authStore().status()}
+ pinEnroll(email,pin,reset){return this.authStore().enroll(email,pin,reset)}
+ pinLogin(pin){return this.authStore().login(pin)}
+ pinSession(token){return this.authStore().session(token)}
+ pinLogout(token){return this.authStore().logout(token)}
  read(){
   const row=this.sql.exec('SELECT revision,payload,updated_at FROM clinical_state WHERE id=1').toArray()[0];
   if(!row)return {ok:true,revision:0,state:null,updatedAt:null};

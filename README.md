@@ -1,6 +1,6 @@
 # FormClin — Inteligência Clínica e Magistral
 
-**Status:** v0.6.9 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
+**Status:** v0.7.0 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
 
 Este repositório contém o código-fonte do FormClin (anteriormente LifeMag IA), **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
 
@@ -230,3 +230,13 @@ O nome público é **FormClin**. O Worker `lifemag-ia-clinico`, o repositório `
 A integração direta Cloudflare Workers Builds deve ter acesso ao repositório `lifemag-ia` e observar a branch `main`. Após uma atualização da branch, conferir o build e a implantação em **Deployments** no painel do Worker. A publicação do GitHub Pages não comprova a implantação do backend. Após confirmação da versão ativa, realizar o autoteste autenticado da IA com dados fictícios na Central Científica. Não considerar a publicação nem os testes simulados como homologação clínica.
 
 Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
+
+## v0.7.0 — acesso próprio por PIN (migração controlada)
+
+- FormClin passa a exigir PIN pessoal (6 a 12 dígitos, sem valor padrão) com cadastro inicial autorizado **somente** pela identidade autenticada do Cloudflare Access. Não introduzir PIN pessoal no código, GitHub ou mensagens. A configuração atual é para um único profissional proprietário.
+- Sessão aleatória de 256 bits, cookie Secure/HttpOnly/SameSite=Lax, prazo de 30 dias renovável com o uso, revogação no servidor ao sair e proteção contra tentativas repetidas. O hash do PIN usa PBKDF2 com salt aleatório; a sessão guarda somente o hash do token no armazenamento.
+- Reutiliza a classe SQLite existente em uma instância reservada de autenticação; o e-mail profissional original continua determinando o mesmo prontuário. Sem trocar nome do Worker, binding, banco, IA, planos ou adicionar serviço pago.
+- **Sequência obrigatória:** confirmar a versão 0.7.0 ativa na Cloudflare; com Access ainda ligado, entrar com o código de e-mail uma última vez, cadastrar PIN e confirmar abertura do FormClin. Somente depois, desativar **Cloudflare Access do endereço de produção workers.dev deste Worker** na aba Domains. Manter o endereço workers.dev habilitado, manter proteção dos previews e não afetar outros Workers.
+- Após retirar o Access externo: testar janela privada sem PIN (somente tela de login, APIs devem responder 401), entrar com PIN, fechar/reabrir app, conferir prontuário fictício e encerrar sessão. Em caso de esquecimento, reativar Access só no FormClin, autenticar-se com o mesmo e-mail profissional e abrir /auth/recover para redefinir o PIN e revogar as sessões; depois validar novamente.
+- Testes locais: SQLite e Web Crypto reais, ambiente de Worker simulado: cadastro não autorizado recusado, cookies persistentes, isolamento do prontuário anterior, bloqueio de tentativas, CSRF, logout, recuperação, expiração e falhas de armazenamento. Não substituem teste Cloudflare real, validação de privacidade ou homologação clínica.
+- Fonte: https://developers.cloudflare.com/workers/configuration/cloudflare-access/ e https://developers.cloudflare.com/workers/runtime-apis/web-crypto/.
