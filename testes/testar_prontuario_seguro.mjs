@@ -130,7 +130,7 @@ await check('PIN: provisionamento exclusivamente pelo Secret e login com PIN; co
  assert.equal((await authStore.pinStatus()).enrolled,false);
  env.FORMCLIN_PIN_CONFIG=config(pin);
  const initial=await call('/');
- assert.equal(initial.status,200);assert.match(await initial.text(),/Acesse o ClinFormulas/);
+ assert.equal(initial.status,200);assert.match(await initial.text(),/Entrar no ClinFormulas/);
  assert.equal((await authStore.pinStatus()).enrolled,true);
  const wrong=await call('/auth/login','POST',{pin:changedPin});assert.equal(wrong.status,401);
  const login=await call('/auth/login','POST',{pin});assert.equal(login.status,303);session=getCookie(login);
@@ -139,7 +139,7 @@ await check('PIN: provisionamento exclusivamente pelo Secret e login com PIN; co
 await check('PIN: Access não libera API e cookie inválido é recusado',async()=>{
  assert.equal((await call('/api/capabilities','GET',undefined,{},trusted)).status,401);
  assert.equal((await call('/api/clinical/state','GET',undefined,{cookie:'__Host-formclin_session='+ 'a'.repeat(64)})).status,401);
- assert.match(await (await call('/')).text(),/Acesse o ClinFormulas/);
+ assert.match(await (await call('/')).text(),/Entrar no ClinFormulas/);
  const r=await worker.fetch(new Request('https://outro.example.org/'),env,trusted);
  assert.equal(r.status,404);
 });
@@ -172,7 +172,7 @@ await check('PIN: sair invalida o token no servidor e não afeta outra sessão',
  assert.equal((await call('/api/capabilities','GET',undefined,{cookie:secondSession})).status,200);
 });
 await check('PIN: redefinição apenas por Secret com revisão maior, revoga sessões e preserva prontuário',async()=>{
- assert.equal((await call('/auth/recover','POST',{pin:changedPin,confirm:changedPin},{},trusted)).status,404);
+ assert.equal((await call('/auth/recover','POST',{pin:changedPin,confirm:changedPin},{},trusted)).status,401);
  env.FORMCLIN_PIN_CONFIG=config(changedPin,2,'outra@example.org');
  assert.equal((await call('/')).status,503);
  env.FORMCLIN_PIN_CONFIG=config(changedPin,1);
@@ -218,12 +218,15 @@ const invitationEnv={...env,FORMCLIN_INVITE_HASH:inviteDigest,FORMCLIN_INVITE_EX
   return invitedStores.get(name);
  }}};
 const inviteCall=(path,method,fields,headers={})=>worker.fetch(req(path,method,fields,headers),invitationEnv,{});
-let invitedSession;
+let invitedSession, initialRecovery, priorSession;
 await check('Convite: tela de ativação não revela segredo, APIs continuam fechadas',async()=>{
  const entry=await inviteCall('/ativar');
  assert.equal(entry.status,200);
  const html=await entry.text();
  assert.match(html,/Crie seu PIN/);
+ const root=await (await inviteCall('/')).text();
+ for(const name of ['Crie seu PIN','Confirmar PIN','Esqueci meu PIN'])assert.ok(root.includes(name),name);
+ assert.match(await (await inviteCall('/recuperar')).text(),/Criar novo PIN/);
  assert.doesNotMatch(html,new RegExp(invite));
  assert.doesNotMatch(html,new RegExp(inviteDigest));
  const script=await (await inviteCall('/auth/invite.js')).text();
@@ -249,6 +252,8 @@ await check('Convite: duas ativações simultâneas só criam uma sessão e a me
  const attempts=await Promise.all([inviteCall('/auth/activate','POST',body),inviteCall('/auth/activate','POST',body)]);
  const successful=attempts.filter(r=>r.headers.has('set-cookie'));
  assert.equal(successful.length,1);invitedSession=getCookie(successful[0]);
+ initialRecovery=(await successful[0].text()).match(/<output[^>]*id="recovery-value"[^>]*>([a-f0-9-]+)<\/output>/)?.[1];
+ assert.match(initialRecovery,/^[a-f0-9]{4}(?:-[a-f0-9]{4}){9}$/);
  const expected='professional-'+Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(invitedOwner))).toString('hex');
  const earlier=invitationEnv.CLINICAL_RECORDS.getByName(expected);
  assert.equal((await earlier.save({revision:0,state:example()})).ok,true);
@@ -262,10 +267,32 @@ await check('Convite: não pode ser reutilizado para alterar PIN ou criar login,
  assert.equal((await inviteCall('/ativar')).status,303);
  assert.equal((await inviteCall('/auth/login','POST',{pin:changedPin})).status,401);
  const login=await inviteCall('/auth/login','POST',{pin});assert.equal(login.status,303);
- assert.ok(getCookie(login));
+ priorSession=getCookie(login);
  const logout=await inviteCall('/auth/logout','POST',undefined,{cookie:invitedSession});
  assert.equal(logout.status,204);
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession})).status,401);
+});
+await check('Recuperação: exige chave correta, confirma novo PIN, revoga sessões e preserva prontuário',async()=>{
+ const fields={recovery:initialRecovery,pin:changedPin,confirm:changedPin};
+ assert.equal((await inviteCall('/auth/recover','POST',{...fields,recovery:'0'.repeat(40)})).status,401);
+ assert.equal((await inviteCall('/auth/recover','POST',{...fields,confirm:pin})).status,422);
+ assert.equal((await inviteCall('/auth/recover','POST',fields,{origin:'https://externo.example'})).status,403);
+ const responses=await Promise.all([inviteCall('/auth/recover','POST',fields),inviteCall('/auth/recover','POST',fields)]);
+ const successes=responses.filter(r=>r.headers.has('set-cookie'));
+ assert.equal(successes.length,1);
+ const session=getCookie(successes[0]);
+ const html=await successes[0].text();
+ assert.match(html,/Guarde sua chave de recuperação/);
+ assert.doesNotMatch(html,new RegExp(initialRecovery));
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:priorSession})).status,401);
+ assert.equal((await inviteCall('/auth/login','POST',{pin})).status,401);
+ assert.equal((await inviteCall('/auth/login','POST',{pin:changedPin})).status,303);
+ assert.equal((await inviteCall('/auth/recover','POST',fields)).status,401);
+ assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:session})).json()).state.patients[0].name,person.name);
+ assert.equal((await inviteCall('/seguranca')).status,303);
+ assert.match(await (await inviteCall('/seguranca','GET',undefined,{cookie:session})).text(),/Chave de recuperação/);
+ assert.equal((await inviteCall('/auth/recovery-code','POST',{pin},{cookie:session})).status,401);
+ assert.equal((await inviteCall('/auth/recovery-code','POST',{pin:changedPin},{cookie:session})).status,200);
 });
 console.log('Convite privado inicial: 4 verificações adicionais concluídas');
 

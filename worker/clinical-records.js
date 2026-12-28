@@ -63,6 +63,8 @@ export class LifeMagClinicalRecords extends DurableObject{
  pinActivate(email,pin){return this.authStore().activate(email,pin)}
  pinProvision(email,pin,revision){return this.authStore().provision(email,pin,revision)}
  pinLogin(pin){return this.authStore().login(pin)}
+ pinRecover(code,pin){return this.authStore().recover(code,pin)}
+ pinReplaceRecovery(token){return this.authStore().replaceRecovery(token)}
  pinSession(token){return this.authStore().session(token)}
  pinLogout(token){return this.authStore().logout(token)}
  read(){

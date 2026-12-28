@@ -278,3 +278,12 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - Removida a tela de instalação separada e descontinuada a distribuição do perfil Web Clip. Os endereços anteriores `/instalar`, `/install.html`, `/instalar-ios` e `/ClinFormulas.mobileconfig` respondem com redirecionamento à raiz do aplicativo; não baixam arquivos. O proprietário prefere exclusivamente Safari → Compartilhar → Adicionar à Tela de Início (no Android, instalação nativa pelo Chrome).
 - Raiz com identidade ClinFormulas, manifesto PWA, PNG oficial 180×180 e vínculo precomposed, PNGs Android 192/512 e maskable, sem tela ou prompt de instalação próprio. O acesso inicial permanece bloqueado até provisionamento por convite privado e PIN. Apenas a página informativa recebe status 200/HEAD para descoberta do atalho; dados e código clínico permanecem inacessíveis sem sessão. Configuração inválida ou banco indisponível continuam falhando fechados.
 - Não altera ícone, URL de produção, modelos, dados, convites, sessão, cobrança ou políticas Cloudflare. 18 conjuntos de testes locais aprovados. A seleção do ícone no menu nativo do Safari requer conferência no iPhone.
+
+
+## ClinFormulas v0.7.8 — acesso e recuperação pelo PIN
+
+- A página inicial apresenta criação e confirmação do PIN antes da primeira ativação. O convite privado de uso único autoriza a vinculação ao titular existente, sem solicitar e-mail na interface.
+- Após o cadastro, sessão segura persistente de 30 dias, renovada durante o uso; PIN é exigido novamente apenas sem sessão válida.
+- Esqueci meu PIN: recuperação com chave aleatória de 160 bits, armazenada apenas como hash, e criação/confirmação de novo PIN. A chave é rotacionada e as sessões anteriores são revogadas.
+- Reemissão da chave nas configurações após confirmar o PIN atual. Nenhuma alteração no banco clínico, no modelo de IA, nos ícones ou na instalação nativa pelo Safari.
+- Testes automatizados incluem ativação concorrente, confirmação, recuperação concorrente, revogação, proteção das APIs e preservação dos prontuários em SQLite real.
