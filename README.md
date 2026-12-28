@@ -295,3 +295,9 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - O prontuário legado permanece intacto e não é automaticamente associado a novos perfis. Operações que alteram a biblioteca científica compartilhada são reservadas à autorização administrativa legada; pesquisa e uso clínico permanecem disponíveis por perfil. Limite de cadastro de quatro por origem e 24 por dia no total.
 - Recursos públicos de ícone oficial preservados; aliases convencionais Apple (180/152/120), favicon ICO, manifesto atualizado e caminhos absolutos; instalação por Safari nativo, não pelo visualizador embutido. Nenhuma alteração à imagem original.
 - 18 suites automatizadas aprovadas, incluindo isolamento entre perfis, recuperação, sessão, limites e rotas públicas de ícones. Validação do atalho em iPhone físico depende do Safari no aparelho.
+
+
+## ClinFormulas v0.7.10 — correção de envio do PIN no Safari
+
+- Páginas HTML usam Referrer-Policy: same-origin; a política anterior no-referrer podia converter Origin em null em formulários POST. O servidor valida origem exata e, se ausente/nula, aceita apenas Sec-Fetch-Site: same-origin ou Referer da mesma origem. Origem externa, metadados cross-site/same-site e ausência de prova permanecem recusados. Mesma validação nas operações autenticadas; mensagens de erro no formulário passam a ser legíveis.
+- Regressões testadas com Origin null e metadados de origem própria, Referer válido, origem arbitrária, cross-site, cadastro, login, redefinição do PIN, logout, sessão persistente, isolamento dos prontuários. Sem alterações nos ícones, armazenamento ou chave de recuperação.

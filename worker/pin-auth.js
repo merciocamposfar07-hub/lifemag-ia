@@ -223,9 +223,20 @@ function page({mode='login',message='',status=200,recoveryCode='',extra={},legac
   body='<p>O acesso está protegido. Tente novamente em instantes.</p><a class="secondary" href="/">Tentar novamente</a>';
  }
  const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#072449"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ClinFormulas"><script src="/src/install.js" defer></script><script src="/auth/pin.js" defer></script><title>ClinFormulas</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="180x180" href="/clinformulas-touch-180-v079.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon-precomposed.png"><link rel="manifest" href="/manifest-clinformulas-ios-v079.webmanifest"><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#07182b;color:#fff;font:18px system-ui,sans-serif;padding:16px}main{width:min(100%,420px);border:1px solid #41617e;background:#0b2542;border-radius:20px;padding:24px;box-shadow:0 12px 45px #0005}img{display:block;width:76px;height:76px;margin:0 auto 16px;border-radius:17px}h1{text-align:center;font-size:28px;line-height:1.2;margin:0 0 12px}p{line-height:1.45;color:#f1f5f9;margin:12px 0}label{display:block;font-weight:700;margin:18px 0 7px}input,button{width:100%;border-radius:12px;font:inherit;min-height:54px}input{padding:12px;background:#06192d;color:#fff;border:2px solid #8ba8c6;font-size:20px}input[inputmode=numeric]{letter-spacing:.18em}button{margin-top:18px;border:0;background:#55ded4;color:#041f31;font-weight:800;cursor:pointer}a{color:#7af0e7}.secondary{display:block;text-align:center;border:1px solid #6594a8;border-radius:12px;padding:14px;margin-top:12px;text-decoration:none;font-weight:700}small{display:block;color:#d3e6f5;margin-top:10px;font-size:15px;line-height:1.4}.error{padding:12px;background:#61282c;border:1px solid #ffaca4;border-radius:10px;color:#fff}.recovery-key{display:block;padding:16px;overflow-wrap:anywhere;background:#06192d;border:1px solid #8ba8c6;border-radius:10px;font:bold 19px/1.6 monospace;user-select:all}.ack{display:flex;gap:12px;align-items:center;font-size:16px}.ack input{width:24px;min-height:24px;flex-shrink:0}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #ffda85;outline-offset:3px}[hidden]{display:none!important}</style></head><body><main><img src="/assets/clinformulas-install-192.png" alt="ClinFormulas"><h1>'+title+'</h1>'+(message?'<p class="error" role="alert">'+escape(message)+'</p>':'')+body+'</main></body></html>';
- return new Response(html,{status,headers:{...headers,...extra,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+ return new Response(html,{status,headers:{...headers,...extra,'referrer-policy':'same-origin','content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 }
-const originOk=(r,url)=>r.headers.get('origin')===url.origin;
+// Safari e outros navegadores podem enviar Origin: null com Referrer-Policy: no-referrer.
+// A página usa same-origin (não envia Referer externo). Para abas antigas, aceitamos
+// somente metadados de navegação do próprio navegador ou Referer da origem exata.
+export function originOk(r,url=new URL(r.url)){
+ const origin=r.headers.get('origin'),site=r.headers.get('sec-fetch-site');
+ if(site==='cross-site'||site==='same-site')return false;
+ if(origin&&origin!=='null')return origin===url.origin;
+ if(site==='same-origin')return true;
+ const referer=r.headers.get('referer');
+ if(!referer)return false;
+ try{return new URL(referer).origin===url.origin}catch(_){return false}
+}
 async function pinForm(request){
  if(!String(request.headers.get('content-type')||'').startsWith('application/x-www-form-urlencoded'))return null;
  if(Number(request.headers.get('content-length')||0)>1024)return null;
@@ -307,7 +318,7 @@ export async function authorizePinRequest(request,env,serveStatic){
   if(path==='/seguranca'&&method==='GET')return {response:session?page({mode:'manage'}):redirect()};
   if(path.startsWith('/auth/')){
    if(method!=='POST')return {response:json('Método não permitido',405)};
-   if(!originOk(request,url))return {response:json('Origem não autorizada',403)};
+   if(!originOk(request,url))return {response:page({mode:'unavailable',message:'Não foi possível validar esta página. Toque em Tentar novamente e refaça o acesso.',status:403})};
    if(path==='/auth/logout'){
     await accountStore.pinLogout(token);
     return {response:new Response(null,{status:204,headers:{...headers,'set-cookie':cookie('',0)}})};

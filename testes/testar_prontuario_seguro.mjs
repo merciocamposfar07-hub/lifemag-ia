@@ -221,6 +221,7 @@ const recoveryFrom=async r=>(await r.text()).match(/<output[^>]*id="recovery-val
 let profileA,profileB,recoveryA,profileCookieA;
 await check('Cadastro: primeira tela só pede criar e confirmar PIN; não pede convite ou e-mail',async()=>{
  const r=await inviteCall('/'); assert.equal(r.status,200);
+ assert.equal(r.headers.get('referrer-policy'),'same-origin');
  const html=await r.text();
  for(const name of ['Crie seu PIN','Confirmar PIN','Esqueci meu PIN'])assert.ok(html.includes(name),name);
  assert.doesNotMatch(html,/Código privado|convite|ativação|name="invite"|name="email"/i);
@@ -229,10 +230,14 @@ await check('Cadastro: primeira tela só pede criar e confirmar PIN; não pede c
  assert.equal((await inviteCall('/auth/activate','POST',fields)).status,404);
  assert.equal((await inviteCall('/auth/register','POST',{...fields,confirm:changedPin})).status,422);
  assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'https://atacante.example'})).status,403);
+ assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'null'})).status,403);
+ assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'null','sec-fetch-site':'cross-site',referer:origin+'/'})).status,403);
+ assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'null',referer:'https://atacante.example/'})).status,403);
+ assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'https://atacante.example','sec-fetch-site':'same-origin'})).status,403);
  assert.equal((await inviteCall('/auth/register','POST',{pin:'000000',confirm:'000000'})).status,422);
 });
 await check('Cadastro: PINs iguais em dois aparelhos criam perfis isolados e preservam dados anteriores',async()=>{
- const response=await inviteCall('/auth/register','POST',fields);
+ const response=await inviteCall('/auth/register','POST',fields,{origin:'null','sec-fetch-site':'same-origin'});
  assert.equal(response.status,200);
  profileA=jar(response);profileCookieA=keys(response).find(k=>k.startsWith('__Host-clinformulas_profile='));
  recoveryA=await recoveryFrom(response);
@@ -245,7 +250,7 @@ await check('Cadastro: PINs iguais em dois aparelhos criam perfis isolados e pre
  assert.equal((await inviteCall('/api/science/sync-anvisa','POST',undefined,{cookie:profileA})).status,403);
  const saved=await invitationEnv.CLINICAL_RECORDS.getByName([...invitedStores.keys()].find(x=>x.startsWith('professional-'))).save({revision:0,state:example()});
  assert.equal(saved.ok,true);
- const b=await inviteCall('/auth/register','POST',fields);
+ const b=await inviteCall('/auth/register','POST',fields,{origin:'null',referer:origin+'/'});
  assert.equal(b.status,200);profileB=jar(b);assert.notEqual(profileB,profileA);
  assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileB})).json()).state,null);
  assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).json()).state.patients[0].name,person.name);
@@ -254,18 +259,20 @@ await check('Cadastro: PINs iguais em dois aparelhos criam perfis isolados e pre
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileCookieA})).status,401);
 });
 await check('PIN e sessão: reabrir sem pedir PIN, sair mantém perfil e permite login apenas nesse perfil',async()=>{
- for(let i=0;i<3;i++)assert.match(await(await inviteCall('/','GET',undefined,{cookie:profileA})).text(),/<div id="app">/);
- assert.equal((await inviteCall('/auth/logout','POST',undefined,{cookie:profileA})).status,204);
+ for(let i=0;i<3;i++){const app=await inviteCall('/','GET',undefined,{cookie:profileA});assert.equal(app.headers.get('referrer-policy'),'same-origin');assert.match(await app.text(),/<div id="app">/);}
+ assert.equal((await inviteCall('/auth/logout','POST',undefined,{cookie:profileA,origin:'null','sec-fetch-site':'same-origin'})).status,204);
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).status,401);
  assert.match(await(await inviteCall('/','GET',undefined,{cookie:profileCookieA})).text(),/Entrar no ClinFormulas/);
- let login=await inviteCall('/auth/login','POST',{pin},{cookie:profileCookieA});
+ assert.equal((await inviteCall('/','GET',undefined,{cookie:profileCookieA})).headers.get('referrer-policy'),'same-origin');
+ let login=await inviteCall('/auth/login','POST',{pin},{cookie:profileCookieA,origin:'null','sec-fetch-site':'same-origin'});
  assert.equal(login.status,303);profileA=jar(login);
 });
 await check('Recuperação sem e-mail: novo PIN, chave rotacionada, sessão anterior revogada e outro perfil preservado',async()=>{
  const form={recovery:recoveryA,pin:changedPin,confirm:changedPin};
  assert.equal((await inviteCall('/auth/recover','POST',{...form,recovery:'0'.repeat(40)})).status,401);
  assert.equal((await inviteCall('/auth/recover','POST',{...form,confirm:pin})).status,422);
- const results=await Promise.all([inviteCall('/auth/recover','POST',form),inviteCall('/auth/recover','POST',form)]);
+ const safari={origin:'null','sec-fetch-site':'same-origin'};
+ const results=await Promise.all([inviteCall('/auth/recover','POST',form,safari),inviteCall('/auth/recover','POST',form,safari)]);
  const success=results.filter(r=>r.status===200);
  assert.equal(success.length,1);const newJar=jar(success[0]);assert.notEqual(await recoveryFrom(success[0]),recoveryA);
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).status,401);

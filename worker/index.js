@@ -1,5 +1,5 @@
 import {STATIC_ASSETS} from './assets.generated.mjs';
-import {authorizePinRequest} from './pin-auth.js';
+import {authorizePinRequest,originOk} from './pin-auth.js';
 import {searchIndexedEvidence} from './science-index.js';
 export {LifeMagScientificStore} from './science-do.js';
 export {LifeMagIngestionCoordinator} from './ingestion-coordinator.js';
@@ -16,7 +16,7 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.7.9';
+const RELEASE='0.7.10';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -362,8 +362,7 @@ async function scientificSelftest(request,env){
 // Não aceita PDF bruto ou texto sem edição, licença, identificação e SHA-256 verificados.
 async function importOfficialDocument(request,env,identity){
  if(!env.SCIENCE_LIBRARY)return reply({error:'Biblioteca SQLite não configurada'},503);
- const requestOrigin=request.headers.get('origin');
- if(!requestOrigin||requestOrigin!==new URL(request.url).origin)
+ if(!originOk(request))
   return reply({error:'Origem de importação inválida'},403);
  if(!String(request.headers.get('content-type')||'').includes('application/json'))
   return reply({error:'Envie manifesto JSON revisado'},415);
@@ -409,6 +408,7 @@ function serveStatic(request){
   // Apenas a imagem pública versionada pode ser armazenada pelo cache nativo do iOS.
   if(['/clinformulas-touch-180-v076.png','/clinformulas-touch-180-v079.png'].includes(pathname))headers['cache-control']='public, max-age=31536000, immutable';
   if(pathname.startsWith('/apple-touch-icon')||pathname==='/favicon.ico'||pathname.startsWith('/assets/clinformulas-'))headers['cache-control']='public, max-age=86400';
+  if(pathname==='/index.html')headers['referrer-policy']='same-origin';
   if(pathname==='/sw.js')headers['service-worker-allowed']='/';
   return new Response(request.method==='HEAD'?null:data,{status:200,headers});
 }
@@ -472,7 +472,7 @@ async function handleAuthenticated(request,env,identity){
     if(url.pathname==='/api/science/consensus-selftest'&&request.method==='POST'){
       // Ação manual, autenticada. Cada clique reserva até uma chamada mensal.
       // Não aceita pergunta do paciente nem expõe o Secret da API.
-      if(request.headers.get('origin')!==url.origin)
+      if(!originOk(request,url))
         return reply({ok:false,status:'origin_denied'},403);
       if(!env.CONSENSUS_API_KEY)
         return reply({ok:false,status:'not_configured',articles:0},200);
@@ -500,7 +500,7 @@ async function handleAuthenticated(request,env,identity){
       }
     }
     if(url.pathname==='/api/clinical/selftest'&&request.method==='POST'){
-      if(request.headers.get('origin')!==url.origin)
+      if(!originOk(request,url))
         return reply({ok:false,error:'Origem inválida para autoteste clínico'},403);
       try{
         if(!env.CLINICAL_RECORDS)return reply({ok:false,error:'Banco clínico ausente'},503);
@@ -519,7 +519,7 @@ async function handleAuthenticated(request,env,identity){
       }catch(_){return reply({error:'Não foi possível consultar o registro clínico seguro'},503)}
     }
     if(url.pathname==='/api/clinical/state'&&request.method==='PUT'){
-      if(request.headers.get('origin')!==url.origin)
+      if(!originOk(request,url))
         return reply({error:'Origem não autorizada para dados clínicos'},403);
       if(!String(request.headers.get('content-type')||'').toLowerCase().includes('application/json'))
         return reply({error:'Envie dados clínicos em JSON'},415);
@@ -575,7 +575,7 @@ async function handleAuthenticated(request,env,identity){
       }catch(_){return reply({error:'Falha ao consultar importações da biblioteca'},503)}
     }
     if(url.pathname==='/api/science/sync-anvisa'&&request.method==='POST'){
-      if(request.headers.get('origin')!==url.origin)
+      if(!originOk(request,url))
         return reply({error:'Origem inválida para sincronizar compêndios'},403);
       if(!env.INGEST_COORDINATOR)return reply({error:'Agendador científico indisponível'},503);
       try{
@@ -590,7 +590,7 @@ async function handleAuthenticated(request,env,identity){
       }catch(_){return reply({error:'Falha ao conferir cobertura dos PDFs'},503)}
     }
     if(url.pathname==='/api/science/upload-anvisa-pdf'&&request.method==='POST'){
-      if(request.headers.get('origin')!==url.origin)
+      if(!originOk(request,url))
         return reply({error:'Origem não autorizada para carregar compêndios'},403);
       if(!String(request.headers.get('content-type')||'').startsWith('multipart/form-data;'))
         return reply({error:'Envie arquivo PDF como formulário'},415);
@@ -620,8 +620,7 @@ async function handleAuthenticated(request,env,identity){
       return reply(result,result.ok?202:result.status||500);
     }
     if(url.pathname==='/api/science/ingest-anvisa'&&request.method==='POST'){
-      const origin=request.headers.get('origin');
-      if(origin!==url.origin)return reply({error:'Origem de operação científica inválida'},403);
+      if(!originOk(request,url))return reply({error:'Origem de operação científica inválida'},403);
       if(!String(request.headers.get('content-type')||'').includes('application/json'))
         return reply({error:'Envie JSON com identificador do compêndio'},415);
       let params;
