@@ -265,3 +265,10 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - Atualizados os PNGs 180/192/512, o perfil Web Clip iOS (mesmos identificadores) e a apresentação visual no aplicativo. O Android recebe também uma variante maskable 512×512, com área de segurança e fundo expandido para os recortes do launcher. O manifesto mantém a identidade e o endereço do PWA.
 - Não altera autenticação, PIN, sessões, armazenamento, endereço, IA, cobrança ou políticas Cloudflare. Reinstalação do ícone pode ser necessária se o iOS já tiver instalado a arte anterior. Testes locais: 18 conjuntos aprovados.
 - Guia Apple: https://developer.apple.com/design/human-interface-guidelines/app-icons/ .
+
+## v0.7.6 — instalação iOS e atalho nativo
+
+- A gravação do iPhone confirmou que o perfil Web Clip foi baixado. A instalação do perfil precisa ser confirmada em Ajustes → Perfil Baixado → Instalar em até oito minutos; o iOS não instala automaticamente. Mantido sem alteração o arquivo `ClinFormulas.mobileconfig` com os bytes corretos do ícone v0.7.5 e a URL oficial.
+- Para evitar o ícone genérico do atalho nativo do Safari, aplicado o padrão FarmaStock: PNG 180×180 versionado, metadados apple-touch-icon e apple-touch-icon-precomposed, manifesto versionado e favicon PNG. O asset público versionado tem cache específico, sem cache de conteúdo clínico. Mantidos o ID e a URL inicial do PWA e o perfil anterior. A tela informativa pública de PIN inicial agora entrega status 200 quando há convite válido, sem disponibilizar informações ou código clínico; APIs continuam 401.
+- 18 conjuntos de testes locais aprovados, incluindo igualdade byte a byte da imagem nova, imagem anterior e perfil. Instalação efetiva no iPhone deve ser confirmada no aparelho.
+- Referências: https://support.apple.com/pt-br/102400 e https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariWebContent/ConfiguringWebApplications/ConfiguringWebApplications.html .

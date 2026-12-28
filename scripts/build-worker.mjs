@@ -13,6 +13,8 @@ const files=[
   ['assets/clinformulas-install-512.png','image/png'],
   ['assets/clinformulas-maskable-512.png','image/png'],
   ['apple-touch-icon.png','image/png'],
+  ['clinformulas-touch-180-v076.png','image/png'],
+  ['manifest-clinformulas-ios-v076.webmanifest','application/manifest+json; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json; charset=utf-8'],
   ['src/app.js','application/javascript; charset=utf-8'],
   ['src/store.js','application/javascript; charset=utf-8'],

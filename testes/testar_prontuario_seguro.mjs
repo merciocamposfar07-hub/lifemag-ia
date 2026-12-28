@@ -273,7 +273,7 @@ console.log('Convite privado inicial: 4 verificações adicionais concluídas');
 await check('Instalador: página pública não revela dados, convite ou sessão e mantém o prontuário bloqueado',async()=>{
  const entry=await inviteCall('/instalar');
  assert.equal(entry.status,200);
- assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.5');
+ assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.6');
  assert.equal(entry.headers.get('set-cookie'),null);
  assert.match(entry.headers.get('cache-control'),/no-store/);
  const html=await entry.text();
@@ -336,4 +336,22 @@ await check('Instalador: service worker não utiliza armazenamento de cache e o 
  assert.match(js,/beforeinstallprompt/);
  assert.match(js,/Adicionar à tela inicial/);
  assert.doesNotThrow(()=>new Function(js));
+});
+await check('Instalador: versão nova do ícone do Safari é pública, idêntica ao perfil iOS e usa cache independente',async()=>{
+ const direct=await inviteCall('/clinformulas-touch-180-v076.png');
+ assert.equal(direct.status,200);
+ assert.equal(direct.headers.get('content-type'),'image/png');
+ assert.match(direct.headers.get('cache-control'),/public, max-age=31536000, immutable/);
+ const bytes=Buffer.from(await direct.arrayBuffer());
+ const classic=Buffer.from(await(await inviteCall('/apple-touch-icon.png')).arrayBuffer());
+ assert.deepEqual(bytes,classic);
+ const precomposed=Buffer.from(await(await inviteCall('/apple-touch-icon-precomposed.png')).arrayBuffer());
+ assert.deepEqual(bytes,precomposed);
+ assert.deepEqual(await(await inviteCall('/manifest-clinformulas-ios-v076.webmanifest')).json(),await(await inviteCall('/manifest.webmanifest')).json());
+ for(const path of ['/instalar','/']){
+  const html=await(await inviteCall(path)).text();
+  assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
+  assert.match(html,/rel="apple-touch-icon-precomposed" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
+ }
+ assert.equal((await inviteCall('/api/clinical/state')).status,401);
 });
