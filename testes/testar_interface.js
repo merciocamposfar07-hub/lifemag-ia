@@ -8,7 +8,20 @@ const js = read('src/app.js');
 const css = read('src/style.css');
 const html = read('index.html');
 const cases = [
-  ['identidade LifeMag IA mantida', () => assert.match(html, /<title>LifeMag IA/)],
+  ['identidade FormClin no título, cabeçalho, documentos e PWA', () => {
+    assert.match(html, /<title>FormClin \| Inteligência Clínica e Magistral/);
+    assert.match(js, /class="brandname">Form<em>Clin<\/em>/);
+    assert.match(js, /class="print-brand">Form<em>Clin<\/em>/);
+    const manifest=JSON.parse(read('manifest.webmanifest'));
+    assert.equal(manifest.name,'FormClin'); assert.equal(manifest.short_name,'FormClin');
+    assert.doesNotMatch(js, /LifeMag IA|LIFEMAG IA|Life<em>Mag/);
+  }],
+  ['rebranding preserva o Worker, o armazenamento e os identificadores existentes', () => {
+    assert.equal(JSON.parse(read('wrangler.json')).name,'lifemag-ia-clinico');
+    assert.match(read('src/store.js'), /STORAGE_KEY = 'lifemag-prototype-v0\.1\.0'/);
+    assert.match(js, /lifemag-ia-clinico\.merciocamposfar07\.workers\.dev/);
+    assert.match(read('worker/index.js'), /getByName\('lifemag-main'\)/);
+  }],
   ['ícone oficial preservado', () => assert.match(js, /assets\/icone-oficial-escuro\.png/)],
   ['página inicial personalizada', () => assert.match(js, /Bem-vindo\(a\)/)],
 

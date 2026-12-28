@@ -10,11 +10,11 @@ import {quickB12VitaminDGuidance} from './quick-nutrients.js';
 import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
 import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from './anvisa-importer.js';
-/* LifeMag IA: assistente científico, protegido pelo Cloudflare Access.
+/* FormClin: assistente científico, protegido pelo Cloudflare Access.
  * A identidade é recebida do runtime em ctx.access; sem autenticação, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.6.8';
+const RELEASE='0.6.9';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -141,7 +141,7 @@ async function searchEvidence(question,fetcher=fetch){
 }
 function assistantPrompt(evidence){
  return [
-  'Você é o motor magistral LifeMag IA para apoio à avaliação de um farmacêutico habilitado no Brasil.',
+  'Você é o motor magistral FormClin para apoio à avaliação de um farmacêutico habilitado no Brasil.',
   'ENTREGUE PRIMEIRO UMA PROPOSTA ESTRUTURADA: quando houver informações clínicas e evidências suficientes, descreva substâncias, forma química, doses em mg/mcg/g/UI, classificação MOTOR/COADJUVANTE/OPCIONAL, forma farmacêutica, via, quantidade para manipular, posologia, horários, relação com refeições, duração inicial, reavaliação, critérios de extensão, contraindicações, interações e monitoramento.',
   'Priorize uma resposta prática para o farmacêutico: identifique opções farmacológicas realmente pertinentes às evidências recuperadas, com dose estudada, forma química, objetivo clínico, segurança e lacunas para revisão. O profissional decide a proposta final dentro de suas atribuições.',
   'CUSTO-BENEFÍCIO: privilegie o menor número de ingredientes necessários para eficácia demonstrável. Apresente primeiro a fórmula ESSENCIAL, com um MOTOR de efeito relevante; inclua COADJUVANTE apenas se existir ganho clínico plausível e comprovável. OPCIONAIS não devem ser incluídos automaticamente na composição final. Evite duplicidade, apresentações caras sem vantagem demonstrada e propostas de manipulação infladas. Considere orçamento informado pelo farmacêutico, mas NUNCA invente preço de manipulação nem sacrifique dose efetiva ou segurança para reduzir custo.',
@@ -422,7 +422,7 @@ export default {
       if(!identity)return new Response(
         '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'+
         '<meta name="viewport" content="width=device-width,initial-scale=1">'+
-        '<title>LifeMag IA — autenticação pendente</title>'+
+        '<title>FormClin — autenticação pendente</title>'+
         '<h1>Autenticação profissional pendente</h1>'+
         '<p>O Cloudflare Access não confirmou sua identidade nesta rota. '+
         'A proteção de produção do Worker lifemag-ia-clinico precisa ser conferida '+ 

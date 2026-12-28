@@ -190,7 +190,7 @@ export function draftAsText(d){
     for(const item of d.missing_information.slice(0,7))
      lines.push('• '+item);
    }
-   lines.push('Responda na mesma conversa. O LifeMag IA deve considerar os dados já fornecidos.');
+   lines.push('Responda na mesma conversa. O FormClin deve considerar os dados já fornecidos.');
   }
   lines.push('Não é receituário nem diagnóstico médico.');
   return lines.join('\n');

@@ -1,8 +1,8 @@
-# LifeMag IA — Prescrição Magistral Inteligente
+# FormClin — Inteligência Clínica e Magistral
 
-**Status:** v0.6.8 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
+**Status:** v0.6.9 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
 
-Este repositório contém o código-fonte do LifeMag IA, **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
+Este repositório contém o código-fonte do FormClin (anteriormente LifeMag IA), **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
 
 ## Estrutura
 - `index.html`: entrada do aplicativo.
@@ -215,3 +215,10 @@ O Worker oferece `POST /api/clinical/selftest` com Cloudflare Access e validaç�
 - Central Científica inclui o identificador do modelo configurado e o do autoteste com caso fictício. Diagnóstico por GET não aciona inferência.
 - Testes automatizados usam respostas simuladas no novo formato; não provam capacidade clínica nem execução na Cloudflare. Publicação autenticada, teste real com caso fictício, conferência da franquia gratuita e validação clínica continuam obrigatórios.
 - Documentação da Cloudflare: https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/ e https://developers.cloudflare.com/workers-ai/platform/pricing/.
+
+## v0.6.9 — nova identidade FormClin
+
+- FormClin une **formulação** e **clínica**: inteligência farmacêutica aplicada à avaliação clínica, pesquisa científica, formulações magistrais e acompanhamento.
+- Nome público atualizado no aplicativo, manifesto PWA, documentos e assistente; preservado o ícone oficial do gral e pistilo.
+- O endereço de produção, nome técnico do Worker, repositório, chaves locais, bindings, classes Durable Object e identificadores persistentes continuam iguais para não romper acesso nem perder dados.
+- A configuração GPT-OSS-120B permanece inalterada. A publicação em produção e a validação real continuam etapas separadas dos testes automatizados.
