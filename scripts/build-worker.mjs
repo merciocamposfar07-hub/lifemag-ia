@@ -11,6 +11,11 @@ const files=[
   ['assets/clinformulas-install-512.png','image/png'],
   ['assets/clinformulas-maskable-512.png','image/png'],
   ['apple-touch-icon.png','image/png'],
+  ['apple-touch-icon-152x152.png','image/png'],
+  ['apple-touch-icon-120x120.png','image/png'],
+  ['favicon.ico','image/x-icon'],
+  ['clinformulas-touch-180-v079.png','image/png'],
+  ['manifest-clinformulas-ios-v079.webmanifest','application/manifest+json; charset=utf-8'],
   ['clinformulas-touch-180-v076.png','image/png'],
   ['manifest-clinformulas-ios-v076.webmanifest','application/manifest+json; charset=utf-8'],
   ['manifest.webmanifest','application/manifest+json; charset=utf-8'],
@@ -22,7 +27,7 @@ const files=[
 const entries={};
 for(const [filename,type] of files){
   const contents=await readFile(filename);
-  const binary=type==='image/png';
+  const binary=type.startsWith('image/');
   entries['/'+filename]={type,encoding:binary?'base64':'utf8',
     body:binary?contents.toString('base64'):contents.toString('utf8')};
 }

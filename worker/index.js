@@ -12,11 +12,11 @@ import {ANVISA_CATALOG} from './anvisa-catalog.js';
 import {searchAnvisaOnline} from './anvisa-live.js';
 import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from './anvisa-importer.js';
 /* ClinFormulas: assistente científico, protegido por sessão PIN no servidor.
- * A configuração inicial do PIN usa convite privado de uso único, não autenticação por e-mail.
+ * Cadastro por PIN com perfil isolado e recuperação sem e-mail.
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.7.8';
+const RELEASE='0.7.9';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -387,7 +387,8 @@ async function importOfficialDocument(request,env,identity){
 }
 function serveStatic(request){
   const url=new URL(request.url);
-  const pathname=url.pathname==='/'?'/index.html':url.pathname==='/apple-touch-icon-precomposed.png'?'/apple-touch-icon.png':url.pathname;
+  const aliases=new Set(['/apple-touch-icon-precomposed.png','/apple-touch-icon-180x180.png','/apple-touch-icon-180x180-precomposed.png']);
+  const pathname=url.pathname==='/'?'/index.html':aliases.has(url.pathname)?'/apple-touch-icon.png':url.pathname;
   if(request.method!=='GET'&&request.method!=='HEAD')return reply({error:'Método não permitido'},405);
   if(!Object.prototype.hasOwnProperty.call(STATIC_ASSETS,pathname))
     return reply({error:'Arquivo não encontrado'},404);
@@ -406,7 +407,8 @@ function serveStatic(request){
     'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://merciocamposfar07-hub.github.io/lifemag-ia/assets/icone-oficial-escuro.png; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
   };
   // Apenas a imagem pública versionada pode ser armazenada pelo cache nativo do iOS.
-  if(pathname==='/clinformulas-touch-180-v076.png')headers['cache-control']='public, max-age=31536000, immutable';
+  if(['/clinformulas-touch-180-v076.png','/clinformulas-touch-180-v079.png'].includes(pathname))headers['cache-control']='public, max-age=31536000, immutable';
+  if(pathname.startsWith('/apple-touch-icon')||pathname==='/favicon.ico'||pathname.startsWith('/assets/clinformulas-'))headers['cache-control']='public, max-age=86400';
   if(pathname==='/sw.js')headers['service-worker-allowed']='/';
   return new Response(request.method==='HEAD'?null:data,{status:200,headers});
 }
@@ -457,9 +459,12 @@ export default {
 };
 async function handleAuthenticated(request,env,identity){
     const url=new URL(request.url);
+    const sharedWrites=new Set(['/api/science/sync-anvisa','/api/science/upload-anvisa-pdf','/api/science/ingest-anvisa','/api/science/import-reviewed','/api/science/consensus-selftest','/api/selftest']);
+    if(identity.sharedScienceAdmin===false&&request.method!=='GET'&&sharedWrites.has(url.pathname))
+      return reply({error:'Esta ação altera ou consome a biblioteca científica compartilhada e requer autorização administrativa.'},403);
     if(url.pathname==='/api/capabilities'&&request.method==='GET'){
       return reply({ready:typeof env.AI?.run==='function',science:'Europe PMC (resumos indexados no PubMed)',
-        official:OFFICIAL,model:MODEL,reasoning:GPT_OSS_REASONING,version:RELEASE,clinicalRecordStorage:!!env.CLINICAL_RECORDS,authenticated:true,
+        official:OFFICIAL,model:MODEL,reasoning:GPT_OSS_REASONING,version:RELEASE,clinicalRecordStorage:!!env.CLINICAL_RECORDS,authenticated:true,sharedScienceAdmin:identity.sharedScienceAdmin!==false,
         internalScienceIndex:env.SCIENCE_LIBRARY?'durable_sqlite_configured':env.SCIENCE_DB?'binding_configured':'not_configured',consensus:env.CONSENSUS_API_KEY?'key_configured':'not_configured',
         formulaDraft:'structured_review_only',automaticAnvisaOnline:true,
         anvisaOnlineCoverage:'institutional_pages_only_no_full_monographs'})

@@ -287,3 +287,11 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - Esqueci meu PIN: recuperação com chave aleatória de 160 bits, armazenada apenas como hash, e criação/confirmação de novo PIN. A chave é rotacionada e as sessões anteriores são revogadas.
 - Reemissão da chave nas configurações após confirmar o PIN atual. Nenhuma alteração no banco clínico, no modelo de IA, nos ícones ou na instalação nativa pelo Safari.
 - Testes automatizados incluem ativação concorrente, confirmação, recuperação concorrente, revogação, proteção das APIs e preservação dos prontuários em SQLite real.
+
+
+## ClinFormulas v0.7.9 — cadastro direto com PIN e ícone nativo
+
+- Cadastro direto, sem convite, código de ativação ou e-mail. Cada cadastro gera um identificador aleatório e prontuário isolado, sem atribuir a conta profissional legada a visitantes. PIN e confirmação; sessão renovável de 30 dias e identificador de perfil em cookie HttpOnly seguro. Recuperação por chave aleatória, válida inclusive em outro aparelho; revoga sessões anteriores e gira a chave.
+- O prontuário legado permanece intacto e não é automaticamente associado a novos perfis. Operações que alteram a biblioteca científica compartilhada são reservadas à autorização administrativa legada; pesquisa e uso clínico permanecem disponíveis por perfil. Limite de cadastro de quatro por origem e 24 por dia no total.
+- Recursos públicos de ícone oficial preservados; aliases convencionais Apple (180/152/120), favicon ICO, manifesto atualizado e caminhos absolutos; instalação por Safari nativo, não pelo visualizador embutido. Nenhuma alteração à imagem original.
+- 18 suites automatizadas aprovadas, incluindo isolamento entre perfis, recuperação, sessão, limites e rotas públicas de ícones. Validação do atalho em iPhone físico depende do Safari no aparelho.

@@ -206,96 +206,79 @@ await check('PIN: falha de banco de autenticação bloqueia acesso mesmo com Acc
 });
 console.log('PIN: 9 verificações da sessão e provisionamento administrativo com SQLite e Web Crypto reais');
 
-// Convite inicial de uso único: o token do teste não corresponde a credencial de produção.
+// Criação de PIN pública é isolada por perfil: nunca reivindica o prontuário legado.
 const inviteStore=makeStore(),invitedStores=new Map();
-const invitedOwner='convite@example.org';
-const invite=Buffer.from('f'.repeat(64)+'|'+invitedOwner).toString('base64url');
-const inviteDigest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(invite))).toString('hex');
-const invitationEnv={...env,FORMCLIN_INVITE_HASH:inviteDigest,FORMCLIN_INVITE_EXPIRES:String(Math.floor(Date.now()/1000)+3600),
- CLINICAL_RECORDS:{getByName(name){
-  if(name==='formclin-pin-auth-v1')return inviteStore;
-  if(!invitedStores.has(name))invitedStores.set(name,makeStore());
-  return invitedStores.get(name);
- }}};
+const invitationEnv={...env,CLINICAL_RECORDS:{getByName(name){
+ if(name==='formclin-pin-auth-v1')return inviteStore;
+ if(!invitedStores.has(name))invitedStores.set(name,makeStore());
+ return invitedStores.get(name);
+}}};
 const inviteCall=(path,method,fields,headers={})=>worker.fetch(req(path,method,fields,headers),invitationEnv,{});
-let invitedSession, initialRecovery, priorSession;
-await check('Convite: tela de ativação não revela segredo, APIs continuam fechadas',async()=>{
- const entry=await inviteCall('/ativar');
- assert.equal(entry.status,200);
- const html=await entry.text();
- assert.match(html,/Crie seu PIN/);
- const root=await (await inviteCall('/')).text();
- for(const name of ['Crie seu PIN','Confirmar PIN','Esqueci meu PIN'])assert.ok(root.includes(name),name);
- assert.match(await (await inviteCall('/recuperar')).text(),/Criar novo PIN/);
- assert.doesNotMatch(html,new RegExp(invite));
- assert.doesNotMatch(html,new RegExp(inviteDigest));
- const script=await (await inviteCall('/auth/invite.js')).text();
- assert.doesNotMatch(script,new RegExp(invite));
- assert.match(script,/location.hash/);
- assert.doesNotThrow(()=>new Function(script));
+const fields={pin,confirm:pin};
+const keys=r=>r.headers.getSetCookie().map(v=>v.split(';')[0]).filter(v=>v.startsWith('__Host-'));
+const jar=r=>keys(r).join('; ');
+const recoveryFrom=async r=>(await r.text()).match(/<output[^>]*id="recovery-value"[^>]*>(CF-[a-f0-9-]+)<\/output>/)?.[1];
+let profileA,profileB,recoveryA,profileCookieA;
+await check('Cadastro: primeira tela só pede criar e confirmar PIN; não pede convite ou e-mail',async()=>{
+ const r=await inviteCall('/'); assert.equal(r.status,200);
+ const html=await r.text();
+ for(const name of ['Crie seu PIN','Confirmar PIN','Esqueci meu PIN'])assert.ok(html.includes(name),name);
+ assert.doesNotMatch(html,/Código privado|convite|ativação|name="invite"|name="email"/i);
+ const js=await(await inviteCall('/auth/pin.js')).text();assert.doesNotThrow(()=>new Function(js));
  assert.equal((await inviteCall('/api/clinical/state')).status,401);
+ assert.equal((await inviteCall('/auth/activate','POST',fields)).status,404);
+ assert.equal((await inviteCall('/auth/register','POST',{...fields,confirm:changedPin})).status,422);
+ assert.equal((await inviteCall('/auth/register','POST',fields,{origin:'https://atacante.example'})).status,403);
+ assert.equal((await inviteCall('/auth/register','POST',{pin:'000000',confirm:'000000'})).status,422);
 });
-await check('Convite: token incorreto, origem externa, PIN fraco e confirmação diferente são recusados',async()=>{
- const body={invite,pin,confirm:pin};
- assert.equal((await inviteCall('/auth/activate','POST',{...body,invite:'a'.repeat(100)})).status,403);
- assert.equal((await inviteCall('/auth/activate','POST',body,{origin:'https://externo.example'})).status,403);
- assert.equal((await inviteCall('/auth/activate','POST',{...body,pin:'000000',confirm:'000000'})).status,422);
- assert.equal((await inviteCall('/auth/activate','POST',{...body,confirm:changedPin})).status,422);
+await check('Cadastro: PINs iguais em dois aparelhos criam perfis isolados e preservam dados anteriores',async()=>{
+ const response=await inviteCall('/auth/register','POST',fields);
+ assert.equal(response.status,200);
+ profileA=jar(response);profileCookieA=keys(response).find(k=>k.startsWith('__Host-clinformulas_profile='));
+ recoveryA=await recoveryFrom(response);
+ assert.match(recoveryA,/^CF-(?:[a-f0-9]{4}-){17}[a-f0-9]{4}$/);
+ assert.match(profileA,/__Host-formclin_session=[a-f0-9]{64}/);
+ assert.match(profileA,/__Host-clinformulas_profile=[a-f0-9]{32}/);
+ const a=await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA});
+ assert.equal(a.status,200);assert.equal((await a.json()).state,null);
+ assert.equal((await inviteCall('/api/science/import-reviewed','POST',undefined,{cookie:profileA})).status,403);
+ assert.equal((await inviteCall('/api/science/sync-anvisa','POST',undefined,{cookie:profileA})).status,403);
+ const saved=await invitationEnv.CLINICAL_RECORDS.getByName([...invitedStores.keys()].find(x=>x.startsWith('professional-'))).save({revision:0,state:example()});
+ assert.equal(saved.ok,true);
+ const b=await inviteCall('/auth/register','POST',fields);
+ assert.equal(b.status,200);profileB=jar(b);assert.notEqual(profileB,profileA);
+ assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileB})).json()).state,null);
+ assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).json()).state.patients[0].name,person.name);
  assert.equal((await inviteStore.pinStatus()).enrolled,false);
- const expires=invitationEnv.FORMCLIN_INVITE_EXPIRES;
- invitationEnv.FORMCLIN_INVITE_EXPIRES=String(Math.floor(Date.now()/1000)-1);
- assert.equal((await inviteCall('/auth/activate','POST',body)).status,403);
- invitationEnv.FORMCLIN_INVITE_EXPIRES=expires;
+ assert.equal((await inviteCall('/auth/register','POST',fields,{cookie:profileA})).status,303);
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileCookieA})).status,401);
 });
-await check('Convite: duas ativações simultâneas só criam uma sessão e a mesma identidade clínica',async()=>{
- const body={invite,pin,confirm:pin};
- const attempts=await Promise.all([inviteCall('/auth/activate','POST',body),inviteCall('/auth/activate','POST',body)]);
- const successful=attempts.filter(r=>r.headers.has('set-cookie'));
- assert.equal(successful.length,1);invitedSession=getCookie(successful[0]);
- initialRecovery=(await successful[0].text()).match(/<output[^>]*id="recovery-value"[^>]*>([a-f0-9-]+)<\/output>/)?.[1];
- assert.match(initialRecovery,/^[a-f0-9]{4}(?:-[a-f0-9]{4}){9}$/);
- const expected='professional-'+Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(invitedOwner))).toString('hex');
- const earlier=invitationEnv.CLINICAL_RECORDS.getByName(expected);
- assert.equal((await earlier.save({revision:0,state:example()})).ok,true);
- const clinical=await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession});
- assert.equal((await clinical.json()).state.patients[0].name,person.name);
- assert.equal(invitedStores.size,1);
+await check('PIN e sessão: reabrir sem pedir PIN, sair mantém perfil e permite login apenas nesse perfil',async()=>{
+ for(let i=0;i<3;i++)assert.match(await(await inviteCall('/','GET',undefined,{cookie:profileA})).text(),/<div id="app">/);
+ assert.equal((await inviteCall('/auth/logout','POST',undefined,{cookie:profileA})).status,204);
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).status,401);
+ assert.match(await(await inviteCall('/','GET',undefined,{cookie:profileCookieA})).text(),/Entrar no ClinFormulas/);
+ let login=await inviteCall('/auth/login','POST',{pin},{cookie:profileCookieA});
+ assert.equal(login.status,303);profileA=jar(login);
 });
-await check('Convite: não pode ser reutilizado para alterar PIN ou criar login, mesmo após logout',async()=>{
- const replay=await inviteCall('/auth/activate','POST',{invite,pin:changedPin,confirm:changedPin});
- assert.equal(replay.status,303);assert.equal(replay.headers.has('set-cookie'),false);
- assert.equal((await inviteCall('/ativar')).status,303);
- assert.equal((await inviteCall('/auth/login','POST',{pin:changedPin})).status,401);
- const login=await inviteCall('/auth/login','POST',{pin});assert.equal(login.status,303);
- priorSession=getCookie(login);
- const logout=await inviteCall('/auth/logout','POST',undefined,{cookie:invitedSession});
- assert.equal(logout.status,204);
- assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:invitedSession})).status,401);
+await check('Recuperação sem e-mail: novo PIN, chave rotacionada, sessão anterior revogada e outro perfil preservado',async()=>{
+ const form={recovery:recoveryA,pin:changedPin,confirm:changedPin};
+ assert.equal((await inviteCall('/auth/recover','POST',{...form,recovery:'0'.repeat(40)})).status,401);
+ assert.equal((await inviteCall('/auth/recover','POST',{...form,confirm:pin})).status,422);
+ const results=await Promise.all([inviteCall('/auth/recover','POST',form),inviteCall('/auth/recover','POST',form)]);
+ const success=results.filter(r=>r.status===200);
+ assert.equal(success.length,1);const newJar=jar(success[0]);assert.notEqual(await recoveryFrom(success[0]),recoveryA);
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileA})).status,401);
+ assert.equal((await inviteCall('/auth/login','POST',{pin},{cookie:profileCookieA})).status,401);
+ assert.equal((await inviteCall('/auth/recover','POST',form)).status,401);
+ assert.equal((await(await inviteCall('/api/clinical/state','GET',undefined,{cookie:newJar})).json()).state.patients[0].name,person.name);
+ assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileB})).status,200);
+ assert.equal((await inviteCall('/auth/recovery-code','POST',{pin:changedPin},{cookie:newJar})).status,200);
 });
-await check('Recuperação: exige chave correta, confirma novo PIN, revoga sessões e preserva prontuário',async()=>{
- const fields={recovery:initialRecovery,pin:changedPin,confirm:changedPin};
- assert.equal((await inviteCall('/auth/recover','POST',{...fields,recovery:'0'.repeat(40)})).status,401);
- assert.equal((await inviteCall('/auth/recover','POST',{...fields,confirm:pin})).status,422);
- assert.equal((await inviteCall('/auth/recover','POST',fields,{origin:'https://externo.example'})).status,403);
- const responses=await Promise.all([inviteCall('/auth/recover','POST',fields),inviteCall('/auth/recover','POST',fields)]);
- const successes=responses.filter(r=>r.headers.has('set-cookie'));
- assert.equal(successes.length,1);
- const session=getCookie(successes[0]);
- const html=await successes[0].text();
- assert.match(html,/Guarde sua chave de recuperação/);
- assert.doesNotMatch(html,new RegExp(initialRecovery));
- assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:priorSession})).status,401);
- assert.equal((await inviteCall('/auth/login','POST',{pin})).status,401);
- assert.equal((await inviteCall('/auth/login','POST',{pin:changedPin})).status,303);
- assert.equal((await inviteCall('/auth/recover','POST',fields)).status,401);
- assert.equal((await (await inviteCall('/api/clinical/state','GET',undefined,{cookie:session})).json()).state.patients[0].name,person.name);
- assert.equal((await inviteCall('/seguranca')).status,303);
- assert.match(await (await inviteCall('/seguranca','GET',undefined,{cookie:session})).text(),/Chave de recuperação/);
- assert.equal((await inviteCall('/auth/recovery-code','POST',{pin},{cookie:session})).status,401);
- assert.equal((await inviteCall('/auth/recovery-code','POST',{pin:changedPin},{cookie:session})).status,200);
+await check('Limite de cadastro: evita consumo indiscriminado de recursos',async()=>{
+ for(let i=0;i<2;i++)assert.equal((await inviteCall('/auth/register','POST',fields)).status,200);
+ assert.equal((await inviteCall('/auth/register','POST',fields)).status,429);
 });
-console.log('Convite privado inicial: 4 verificações adicionais concluídas');
-
 // Instalação nativa: links antigos redirecionam à página do próprio aplicativo.
 await check('Instalação nativa: entrada única, página pública sem dados e sem perfil',async()=>{
  for(const path of ['/instalar','/install.html','/instalar-ios','/ClinFormulas.mobileconfig']){
@@ -314,8 +297,6 @@ await check('Instalação nativa: entrada única, página pública sem dados e s
  const html=await entry.text();
  assert.match(html,/<title>ClinFormulas<\/title>/);
  assert.doesNotMatch(html,/Instalar no iPhone|Instalar no Android|mobileconfig|href="\/instalar"/);
- assert.doesNotMatch(html,new RegExp(invite));
- assert.doesNotMatch(html,new RegExp(inviteDigest));
  assert.equal((await inviteCall('/api/clinical/state')).status,401);
  assert.equal((await inviteCall('/src/app.js')).status,401);
  const head=await inviteCall('/','HEAD');
@@ -328,13 +309,13 @@ await check('Instalador: manifesto e ícones oficiais 180/192/512 são acessíve
  const manifest=await (await inviteCall('/manifest.webmanifest')).json();
  assert.equal(manifest.name,'ClinFormulas');
  assert.equal(manifest.display,'standalone');
- assert.equal(manifest.start_url,'./');
- assert.equal(manifest.id,'./');
+ assert.equal(manifest.start_url,'/');
+ assert.equal(manifest.id,'/');
  assert.deepEqual(manifest.icons.filter(i=>i.purpose==='any').map(i=>i.sizes).sort(),['180x180','192x192','512x512']);
  assert.equal(manifest.icons.filter(i=>i.purpose==='maskable'&&i.sizes==='512x512').length,1);
  for(const icon of manifest.icons){
   assert.doesNotMatch(icon.src,/^https?:/);
-  const r=await inviteCall('/'+icon.src);
+  const r=await inviteCall(icon.src);
   assert.equal(r.status,200);
   assert.equal(r.headers.get('content-type'),'image/png');
   const b=Buffer.from(await r.arrayBuffer());
@@ -356,20 +337,24 @@ await check('Instalador: service worker não utiliza armazenamento de cache e o 
  assert.doesNotThrow(()=>new Function(js));
 });
 await check('Instalador: versão nova do ícone do Safari é pública, idêntica ao ícone oficial e usa cache independente',async()=>{
- const direct=await inviteCall('/clinformulas-touch-180-v076.png');
+ const direct=await inviteCall('/clinformulas-touch-180-v079.png');
  assert.equal(direct.status,200);
  assert.equal(direct.headers.get('content-type'),'image/png');
  assert.match(direct.headers.get('cache-control'),/public, max-age=31536000, immutable/);
  const bytes=Buffer.from(await direct.arrayBuffer());
+ for(const path of ['/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/apple-touch-icon-180x180.png','/apple-touch-icon-180x180-precomposed.png','/apple-touch-icon-152x152.png','/apple-touch-icon-120x120.png','/favicon.ico']){
+  const head=await inviteCall(path,'HEAD');assert.equal(head.status,200);
+  assert.match(head.headers.get('content-type'),/^image\//);assert.match(head.headers.get('cache-control'),/^public/);
+ }
  const classic=Buffer.from(await(await inviteCall('/apple-touch-icon.png')).arrayBuffer());
  assert.deepEqual(bytes,classic);
  const precomposed=Buffer.from(await(await inviteCall('/apple-touch-icon-precomposed.png')).arrayBuffer());
  assert.deepEqual(bytes,precomposed);
- assert.deepEqual(await(await inviteCall('/manifest-clinformulas-ios-v076.webmanifest')).json(),await(await inviteCall('/manifest.webmanifest')).json());
+ assert.deepEqual(await(await inviteCall('/manifest-clinformulas-ios-v079.webmanifest')).json(),await(await inviteCall('/manifest.webmanifest')).json());
  for(const path of ['/','/index.html']){
   const html=await(await inviteCall(path)).text();
-  assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
-  assert.match(html,/rel="apple-touch-icon-precomposed" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
+  assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon.png"/);
+  assert.match(html,/rel="apple-touch-icon-precomposed" sizes="180x180" href="\/apple-touch-icon-precomposed.png"/);
  }
  assert.equal((await inviteCall('/api/clinical/state')).status,401);
 });

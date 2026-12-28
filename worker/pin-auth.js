@@ -4,6 +4,8 @@ const enc=new TextEncoder();
 export const PIN_SESSION_SECONDS=30*24*60*60;
 const SESSION_MS=PIN_SESSION_SECONDS*1000;
 const COOKIE='__Host-formclin_session';
+const PROFILE_COOKIE='__Host-clinformulas_profile';
+const isProfile=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
 const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
 const random=length=>hex(crypto.getRandomValues(new Uint8Array(length)));
 const digest=async raw=>hex(await crypto.subtle.digest('SHA-256',enc.encode(raw)));
@@ -29,8 +31,24 @@ export class PinStore{
   this.sql.exec('CREATE TABLE IF NOT EXISTS pin_account (id INTEGER PRIMARY KEY CHECK(id=1),email TEXT NOT NULL,salt TEXT NOT NULL,pin_hash TEXT NOT NULL,fail_count INTEGER NOT NULL,lock_until INTEGER NOT NULL);');
   this.sql.exec('CREATE TABLE IF NOT EXISTS pin_sessions (token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);');
   this.sql.exec('CREATE TABLE IF NOT EXISTS pin_recovery (id INTEGER PRIMARY KEY CHECK(id=1),code_hash TEXT NOT NULL,fail_count INTEGER NOT NULL,lock_until INTEGER NOT NULL);');
+  this.sql.exec('CREATE TABLE IF NOT EXISTS pin_profiles (id TEXT PRIMARY KEY,created_at INTEGER NOT NULL);');
+  this.sql.exec('CREATE TABLE IF NOT EXISTS pin_signup_limits (key TEXT PRIMARY KEY,day INTEGER NOT NULL,count INTEGER NOT NULL);');
   this.sql.exec('CREATE TABLE IF NOT EXISTS pin_provision (id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);');
  }
+ // Cadastro público só reserva um perfil aleatório, nunca a identidade legada.
+ async registerProfile(client){
+  const day=Math.floor(Date.now()/86400000), address=await digest('signup:'+day+':'+String(client||'unknown'));
+  return this.storage.transactionSync(()=>{
+   this.sql.exec('DELETE FROM pin_signup_limits WHERE day<?',day);
+   const count=key=>Number(this.sql.exec('SELECT count FROM pin_signup_limits WHERE key=? AND day=?',key,day).toArray()[0]?.count)||0;
+   if(count(address)>=4||count('global')>=24)return {ok:false,status:429};
+   for(const key of [address,'global'])this.sql.exec('INSERT INTO pin_signup_limits (key,day,count) VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET count=count+1,day=excluded.day',key,day);
+   const id=random(16);
+   this.sql.exec('INSERT INTO pin_profiles (id,created_at) VALUES (?,?)',id,Date.now());
+   return {ok:true,id};
+  });
+ }
+ hasProfile(id){return isProfile(id)&&!!this.sql.exec('SELECT id FROM pin_profiles WHERE id=?',id).toArray()[0]}
  account(){return this.sql.exec('SELECT email,salt,pin_hash,fail_count,lock_until FROM pin_account WHERE id=1').toArray()[0]||null}
  status(){return {enrolled:!!this.account()}}
  // Configuração administrativa exclusivamente pelo Secret do ambiente Worker.
@@ -53,8 +71,7 @@ export class PinStore{
    return {ok:true,changed:true};
   });
  }
- // O Worker já verificou o convite criptográfico antes de chamar este RPC.
- // Não pode substituir conta existente, mesmo se o convite ainda estiver válido.
+ // O Worker usa apenas IDs de perfil aleatórios registrados; nunca substitui contas existentes.
  async activate(email,pin){
   if(!validEmail(email)||!validPin(pin))return {ok:false,status:422};
   if(this.account())return {ok:false,status:409};
@@ -154,6 +171,26 @@ export class PinStore{
   return {ok:true};
  }
 }
+function profileFrom(request){
+ const matches=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(PROFILE_COOKIE+'='));
+ const id=matches.length===1?matches[0].slice(PROFILE_COOKIE.length+1):null;
+ return isProfile(id)?id:null;
+}
+function profileCookie(id){return PROFILE_COOKIE+'='+id+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000'}
+function withProfile(response,id){
+ if(!id)return response;
+ const out=new Response(response.body,response);out.headers.append('set-cookie',profileCookie(id));return out;
+}
+function withProfileClear(response){const out=new Response(response.body,response);out.headers.append('set-cookie',PROFILE_COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');return out;}
+function presentRecovery(id,code){return id?'CF-'+recoveryDisplay(id)+'-'+code:code}
+function recoveryParts(raw){
+ const normalized=recoveryValue(raw);
+ if(normalized.startsWith('cf')&&normalized.length===74){
+  const id=normalized.slice(2,34),code=normalized.slice(34);
+  if(isProfile(id)&&recoveryValid(code))return {id,code};
+ }
+ return recoveryValid(normalized)?{id:null,code:normalized}:null;
+}
 function tokenFrom(request){
  const matches=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(COOKIE+'='));
  if(matches.length!==1)return null;
@@ -167,7 +204,7 @@ const headers={'cache-control':'no-store','x-content-type-options':'nosniff','re
 const json=(error,status)=>new Response(JSON.stringify({error}),{status,headers:{...headers,'content-type':'application/json; charset=utf-8'}});
 const redirect=(extra={})=>new Response(null,{status:303,headers:{...headers,location:'/',...extra}});
 const escape=s=>String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-function page({mode='login',message='',status=200,recoveryCode='',extra={}}={}){
+function page({mode='login',message='',status=200,recoveryCode='',extra={},legacy=false}={}){
  const title=({activate:'Crie seu PIN',login:'Entrar no ClinFormulas',recover:'Criar novo PIN',ready:'Guarde sua chave de recuperação',manage:'Chave de recuperação',unavailable:'Acesso temporariamente indisponível'})[mode];
  const pinField=(label='PIN',autofill='current-password')=>'<label for="pin">'+label+'</label><input id="pin" name="pin" required type="password" inputmode="numeric" autocomplete="'+autofill+'" minlength="6" maxlength="12" pattern="[0-9]{6,12}">';
  const confirm='<label for="confirm">Confirmar PIN</label><input id="confirm" name="confirm" type="password" inputmode="numeric" autocomplete="new-password" required minlength="6" maxlength="12" pattern="[0-9]{6,12}">';
@@ -175,9 +212,9 @@ function page({mode='login',message='',status=200,recoveryCode='',extra={}}={}){
  if(mode==='login'){
   body='<form method="post" action="/auth/login">'+pinField()+'<button type="submit">Entrar</button></form><a class="secondary" href="/recuperar">Esqueci meu PIN</a><small>A sessão é mantida neste dispositivo. Encerre-a nas configurações ao usar um aparelho compartilhado.</small>';
  }else if(mode==='activate'){
-  body='<p>Crie seu PIN pessoal de 6 a 12 dígitos. Use o convite privado de ativação uma única vez.</p><form id="activation" method="post" action="/auth/activate"><div id="invite-wrap"><label for="invite">Código privado de ativação</label><input id="invite" name="invite" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" minlength="85" maxlength="512"><small>O convite de ativação confirma que você é o proprietário.</small></div>'+pinField('Criar PIN','new-password')+confirm+'<p id="activation-message" role="status"></p><button id="activate-button" type="submit">Criar PIN e entrar</button></form><a class="secondary" href="/recuperar">Esqueci meu PIN</a>';
+  body='<p>Escolha um PIN de 6 a 12 dígitos.</p><form id="activation" method="post" action="/auth/register">'+pinField('Criar PIN','new-password')+confirm+'<p id="activation-message" role="status"></p><button id="activate-button" type="submit">Criar PIN e entrar</button></form><a class="secondary" href="/recuperar">Esqueci meu PIN</a>'+(legacy?'<a class="secondary" href="/entrar">Entrar com PIN</a>':'');
  }else if(mode==='recover'){
-  body='<p>Use a chave de recuperação que você guardou ao criar seu PIN. Não é necessário e-mail.</p><form id="recovery" method="post" action="/auth/recover"><label for="recovery-code">Chave de recuperação</label><input id="recovery-code" name="recovery" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80">'+pinField('Criar novo PIN','new-password')+confirm+'<p id="activation-message" role="status"></p><button type="submit">Criar novo PIN</button></form><a class="secondary" href="/">Voltar ao acesso</a>';
+  body='<p>Use a chave de recuperação que você guardou ao criar seu PIN. Não é necessário e-mail.</p><form id="recovery" method="post" action="/auth/recover"><label for="recovery-code">Chave de recuperação</label><input id="recovery-code" name="recovery" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="140">'+pinField('Criar novo PIN','new-password')+confirm+'<p id="activation-message" role="status"></p><button type="submit">Criar novo PIN</button></form><a class="secondary" href="/">Voltar ao acesso</a>';
  }else if(mode==='ready'){
   body='<p>Guarde esta chave em local seguro. Ela permite criar outro PIN se você esquecê-lo, sem e-mail. A chave é exibida somente agora.</p><output id="recovery-value" class="recovery-key">'+escape(recoveryCode)+'</output><button type="button" id="copy-recovery">Copiar chave de recuperação</button><p id="copy-message" role="status"></p><form method="get" action="/"><label class="ack"><input type="checkbox" required> Guardei minha chave em local seguro.</label><button type="submit">Acessar ClinFormulas</button></form>';
  }else if(mode==='manage'){
@@ -185,7 +222,7 @@ function page({mode='login',message='',status=200,recoveryCode='',extra={}}={}){
  }else{
   body='<p>O acesso está protegido. Tente novamente em instantes.</p><a class="secondary" href="/">Tentar novamente</a>';
  }
- const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#072449"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ClinFormulas"><script src="/src/install.js" defer></script><script src="/auth/invite.js" defer></script><title>ClinFormulas</title><link rel="icon" type="image/png" sizes="180x180" href="/clinformulas-touch-180-v076.png"><link rel="apple-touch-icon" sizes="180x180" href="/clinformulas-touch-180-v076.png"><link rel="apple-touch-icon-precomposed" sizes="180x180" href="/clinformulas-touch-180-v076.png"><link rel="manifest" href="/manifest-clinformulas-ios-v076.webmanifest"><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#07182b;color:#fff;font:18px system-ui,sans-serif;padding:16px}main{width:min(100%,420px);border:1px solid #41617e;background:#0b2542;border-radius:20px;padding:24px;box-shadow:0 12px 45px #0005}img{display:block;width:76px;height:76px;margin:0 auto 16px;border-radius:17px}h1{text-align:center;font-size:28px;line-height:1.2;margin:0 0 12px}p{line-height:1.45;color:#f1f5f9;margin:12px 0}label{display:block;font-weight:700;margin:18px 0 7px}input,button{width:100%;border-radius:12px;font:inherit;min-height:54px}input{padding:12px;background:#06192d;color:#fff;border:2px solid #8ba8c6;font-size:20px}input[inputmode=numeric]{letter-spacing:.18em}button{margin-top:18px;border:0;background:#55ded4;color:#041f31;font-weight:800;cursor:pointer}a{color:#7af0e7}.secondary{display:block;text-align:center;border:1px solid #6594a8;border-radius:12px;padding:14px;margin-top:12px;text-decoration:none;font-weight:700}small{display:block;color:#d3e6f5;margin-top:10px;font-size:15px;line-height:1.4}.error{padding:12px;background:#61282c;border:1px solid #ffaca4;border-radius:10px;color:#fff}.recovery-key{display:block;padding:16px;overflow-wrap:anywhere;background:#06192d;border:1px solid #8ba8c6;border-radius:10px;font:bold 19px/1.6 monospace;user-select:all}.ack{display:flex;gap:12px;align-items:center;font-size:16px}.ack input{width:24px;min-height:24px;flex-shrink:0}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #ffda85;outline-offset:3px}[hidden]{display:none!important}</style></head><body><main><img src="/assets/clinformulas-install-192.png" alt="ClinFormulas"><h1>'+title+'</h1>'+(message?'<p class="error" role="alert">'+escape(message)+'</p>':'')+body+'</main></body></html>';
+ const html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#072449"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ClinFormulas"><script src="/src/install.js" defer></script><script src="/auth/pin.js" defer></script><title>ClinFormulas</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="180x180" href="/clinformulas-touch-180-v079.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon-precomposed.png"><link rel="manifest" href="/manifest-clinformulas-ios-v079.webmanifest"><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#07182b;color:#fff;font:18px system-ui,sans-serif;padding:16px}main{width:min(100%,420px);border:1px solid #41617e;background:#0b2542;border-radius:20px;padding:24px;box-shadow:0 12px 45px #0005}img{display:block;width:76px;height:76px;margin:0 auto 16px;border-radius:17px}h1{text-align:center;font-size:28px;line-height:1.2;margin:0 0 12px}p{line-height:1.45;color:#f1f5f9;margin:12px 0}label{display:block;font-weight:700;margin:18px 0 7px}input,button{width:100%;border-radius:12px;font:inherit;min-height:54px}input{padding:12px;background:#06192d;color:#fff;border:2px solid #8ba8c6;font-size:20px}input[inputmode=numeric]{letter-spacing:.18em}button{margin-top:18px;border:0;background:#55ded4;color:#041f31;font-weight:800;cursor:pointer}a{color:#7af0e7}.secondary{display:block;text-align:center;border:1px solid #6594a8;border-radius:12px;padding:14px;margin-top:12px;text-decoration:none;font-weight:700}small{display:block;color:#d3e6f5;margin-top:10px;font-size:15px;line-height:1.4}.error{padding:12px;background:#61282c;border:1px solid #ffaca4;border-radius:10px;color:#fff}.recovery-key{display:block;padding:16px;overflow-wrap:anywhere;background:#06192d;border:1px solid #8ba8c6;border-radius:10px;font:bold 19px/1.6 monospace;user-select:all}.ack{display:flex;gap:12px;align-items:center;font-size:16px}.ack input{width:24px;min-height:24px;flex-shrink:0}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #ffda85;outline-offset:3px}[hidden]{display:none!important}</style></head><body><main><img src="/assets/clinformulas-install-192.png" alt="ClinFormulas"><h1>'+title+'</h1>'+(message?'<p class="error" role="alert">'+escape(message)+'</p>':'')+body+'</main></body></html>';
  return new Response(html,{status,headers:{...headers,...extra,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 }
 const originOk=(r,url)=>r.headers.get('origin')===url.origin;
@@ -203,13 +240,13 @@ async function pinForm(request){
  const bytes=new Uint8Array(total);let offset=0;
  for(const part of parts){bytes.set(part,offset);offset+=part.byteLength}
  const fields=new URLSearchParams(new TextDecoder().decode(bytes));
- if(fields.getAll('pin').length!==1||fields.getAll('confirm').length>1||fields.getAll('invite').length>1||fields.getAll('recovery').length>1)return null;
- return {pin:fields.get('pin'),confirm:fields.get('confirm'),invite:fields.get('invite'),recovery:fields.get('recovery')};
+ if(fields.getAll('pin').length!==1||fields.getAll('confirm').length>1||fields.getAll('recovery').length>1)return null;
+ return {pin:fields.get('pin'),confirm:fields.get('confirm'),recovery:fields.get('recovery')};
 }
 // Somente recursos públicos de instalação. Nenhum prontuário, código clínico ou API.
 // Links antigos de instalação não distribuem mais páginas nem perfis.
 const OLD_INSTALL=new Set(['/instalar','/install.html','/instalar-ios','/ClinFormulas.mobileconfig']);
-const PUBLIC=new Set(['/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/clinformulas-touch-180-v076.png','/manifest-clinformulas-ios-v076.webmanifest','/assets/icone-oficial-escuro.png','/assets/clinformulas-install-192.png','/assets/clinformulas-install-512.png','/assets/clinformulas-maskable-512.png','/manifest.webmanifest','/src/install.js','/sw.js']);
+const PUBLIC=new Set(['/apple-touch-icon.png','/apple-touch-icon-precomposed.png','/clinformulas-touch-180-v079.png','/clinformulas-touch-180-v076.png','/manifest-clinformulas-ios-v079.webmanifest','/manifest-clinformulas-ios-v076.webmanifest','/favicon.ico','/apple-touch-icon-180x180.png','/apple-touch-icon-180x180-precomposed.png','/apple-touch-icon-152x152.png','/apple-touch-icon-120x120.png','/assets/icone-oficial-escuro.png','/assets/clinformulas-install-192.png','/assets/clinformulas-install-512.png','/assets/clinformulas-maskable-512.png','/manifest.webmanifest','/src/install.js','/sw.js']);
 // O Secret só é lido no servidor. Seu valor não vai a logs, respostas ou código cliente.
 // O identificador interno mantém a mesma chave de prontuário que a implantação anterior.
 function adminConfig(raw){
@@ -221,36 +258,10 @@ function adminConfig(raw){
   return {owner,pin:value.pin,revision:value.revision};
  }catch(_){return null}
 }
-// Convite de ativação: compromisso SHA-256 de 256 bits aleatórios + identidade interna.
-// O token integral só é entregue ao proprietário; nunca se grava no repositório.
-function inviteEnabled(env){
- const until=Number(env.FORMCLIN_INVITE_EXPIRES)*1000;
- return isToken(env.FORMCLIN_INVITE_HASH)&&Number.isSafeInteger(until)&&until>Date.now();
-}
-async function inviteOwner(raw,env){
- if(!inviteEnabled(env)||typeof raw!=='string'||!/^[A-Za-z0-9_-]{85,512}$/.test(raw))return null;
- if(!equal(await digest(raw),env.FORMCLIN_INVITE_HASH))return null;
- try{
-  const normalized=raw.replace(/-/g,'+').replace(/_/g,'/');
-  const decoded=atob(normalized+'='.repeat((4-normalized.length%4)%4));
-  const separator=decoded.indexOf('|');
-  if(separator!==64||!isToken(decoded.slice(0,separator)))return null;
-  const owner=decoded.slice(separator+1);
-  return validEmail(owner)?owner:null;
- }catch(_){return null}
-}
 const activationScript=`'use strict';
 const form=document.getElementById('activation');
 const recovery=document.getElementById('recovery');
 const msg=document.getElementById('activation-message');
-if(form){
- const invite=location.hash.slice(1);
- if(/^[A-Za-z0-9_-]{85,512}$/.test(invite)){
-  document.getElementById('invite').value=invite;
-  document.getElementById('invite-wrap').hidden=true;
-  history.replaceState(null,'',location.pathname);
- }
-}
 for(const target of [form,recovery]){
  if(!target)continue;
  target.addEventListener('submit',event=>{
@@ -272,7 +283,7 @@ export async function authorizePinRequest(request,env,serveStatic){
   return {response:json('Endereço do aplicativo não autorizado',404)};
  if(OLD_INSTALL.has(path))return {response:['GET','HEAD'].includes(method)?new Response(null,{status:302,headers:{...headers,location:'/'}}):json('Método não permitido',405)};
  if(PUBLIC.has(path))return {response:serveStatic(request)};
- if(path==='/auth/invite.js'&&method==='GET')return {response:new Response(activationScript,{headers:{...headers,'content-type':'application/javascript; charset=utf-8','content-security-policy':"default-src 'none'"}})};
+ if(path==='/auth/pin.js'&&method==='GET')return {response:new Response(activationScript,{headers:{...headers,'content-type':'application/javascript; charset=utf-8','content-security-policy':"default-src 'none'"}})};
  try{
   const store=env.CLINICAL_RECORDS?.getByName('formclin-pin-auth-v1');
   if(!store)return {response:json('Autenticação temporariamente indisponível',503)};
@@ -284,67 +295,70 @@ export async function authorizePinRequest(request,env,serveStatic){
    const provisioned=await store.pinProvision(config.owner,config.pin,config.revision);
    if(!provisioned?.ok)return {response:page({mode:'unavailable',status:503})};
   }
-  if(path==='/ativar'&&method==='GET'){
-   const state=await store.pinStatus();
-   if(state.enrolled)return {response:redirect()};
-   return {response:page({mode:'activate',message:inviteEnabled(env)?'':'Convite indisponível ou expirado. Solicite um novo convite privado.'})};
-  }
+  const requested=profileFrom(request);
+  const profile=requested&&await store.pinHasProfile(requested)?requested:null;
+  const forProfile=id=>id?env.CLINICAL_RECORDS.getByName('clinformulas-pin-profile-'+id):store;
+  const accountStore=forProfile(profile);
+  const token=tokenFrom(request);
+  const session=token?await accountStore.pinSession(token):null;
+  if(path==='/ativar'&&method==='GET')return {response:redirect()};
+  if(path==='/entrar'&&method==='GET')return {response:session?redirect():page()};
   if(path==='/recuperar'&&method==='GET')return {response:page({mode:'recover'})};
-  if(path==='/seguranca'&&method==='GET'){
-   const session=await store.pinSession(tokenFrom(request));
-   return {response:session?page({mode:'manage'}):redirect()};
-  }
+  if(path==='/seguranca'&&method==='GET')return {response:session?page({mode:'manage'}):redirect()};
   if(path.startsWith('/auth/')){
    if(method!=='POST')return {response:json('Método não permitido',405)};
    if(!originOk(request,url))return {response:json('Origem não autorizada',403)};
    if(path==='/auth/logout'){
-    await store.pinLogout(tokenFrom(request));
+    await accountStore.pinLogout(token);
     return {response:new Response(null,{status:204,headers:{...headers,'set-cookie':cookie('',0)}})};
    }
-   if(path==='/auth/activate'){
+   if(path==='/auth/register'){
+    if(session||profile)return {response:redirect()};
     const values=await pinForm(request);
-    const owner=values?await inviteOwner(values.invite,env):null;
-    if(!owner)return {response:page({mode:'activate',message:'Convite inválido ou expirado. Abra o link privado original.',status:403})};
-    if(!validPin(values.pin)||values.pin!==values.confirm)
-     return {response:page({mode:'activate',message:'PIN inválido ou confirmação diferente. Reabra o convite para tentar novamente.',status:422})};
-    const result=await store.pinActivate(owner,values.pin);
-    if(result.ok&&isToken(result.token)&&result.recoveryCode)return {response:page({mode:'ready',recoveryCode:result.recoveryCode,extra:{'set-cookie':cookie(result.token)}})};
-    return {response:redirect()};
+    if(!values||!validPin(values.pin)||values.pin!==values.confirm)return {response:page({mode:'activate',message:'Informe um PIN válido e confirme o mesmo número.',status:422})};
+    const allocated=await store.pinRegisterProfile(request.headers.get('cf-connecting-ip')||'unknown');
+    if(!allocated.ok)return {response:page({mode:'activate',message:'Limite temporário de cadastros. Tente novamente mais tarde.',status:429})};
+    const id=allocated.id;
+    const result=await forProfile(id).pinActivate('profile-'+id+'@clinformulas.invalid',values.pin);
+    if(!result.ok||!isToken(result.token)||!result.recoveryCode)return {response:page({mode:'activate',message:'Não foi possível criar o PIN. Tente novamente.',status:503})};
+    return {response:withProfile(page({mode:'ready',recoveryCode:presentRecovery(id,result.recoveryCode),extra:{'set-cookie':cookie(result.token)}}),id)};
    }
    if(path==='/auth/recover'){
     const values=await pinForm(request);
     if(!values||!validPin(values.pin)||values.pin!==values.confirm)return {response:page({mode:'recover',message:'Informe um novo PIN válido e confirme o mesmo número.',status:422})};
-    const result=await store.pinRecover(values.recovery,values.pin);
-    if(result.ok&&isToken(result.token)&&result.recoveryCode)return {response:page({mode:'ready',recoveryCode:result.recoveryCode,extra:{'set-cookie':cookie(result.token)}})};
+    const parts=recoveryParts(values.recovery);
+    const known=parts&&(!parts.id||await store.pinHasProfile(parts.id));
+    const result=known?await forProfile(parts.id).pinRecover(parts.code,values.pin):{ok:false,status:401};
+    if(result.ok&&isToken(result.token)&&result.recoveryCode){
+     const response=page({mode:'ready',recoveryCode:presentRecovery(parts.id,result.recoveryCode),extra:{'set-cookie':cookie(result.token)}});
+     return {response:parts.id?withProfile(response,parts.id):withProfileClear(response)};
+    }
     const status=result.status===429?429:401;
     return {response:page({mode:'recover',message:status===429?'Muitas tentativas. Aguarde e tente novamente.':'Chave de recuperação inválida ou indisponível.',status})};
    }
    if(path==='/auth/recovery-code'){
-    const session=await store.pinSession(tokenFrom(request));
     if(!session)return {response:redirect()};
     const values=await pinForm(request);
-    const auth=values?await store.pinLogin(values.pin):null;
+    const auth=values?await accountStore.pinLogin(values.pin):null;
     if(!auth?.ok||!isToken(auth.token))return {response:page({mode:'manage',message:auth?.status===429?'Muitas tentativas. Aguarde antes de tentar novamente.':'PIN inválido.',status:auth?.status===429?429:401})};
-    const result=await store.pinReplaceRecovery(auth.token);
+    const result=await accountStore.pinReplaceRecovery(auth.token);
     if(!result.ok)return {response:page({mode:'manage',message:'Não foi possível gerar a chave.',status:503})};
-    return {response:page({mode:'ready',recoveryCode:result.recoveryCode,extra:{'set-cookie':cookie(auth.token)}})};
+    return {response:page({mode:'ready',recoveryCode:presentRecovery(profile,result.recoveryCode),extra:{'set-cookie':cookie(auth.token)}})};
    }
    if(path!=='/auth/login')return {response:json('Rota desconhecida',404)};
    const values=await pinForm(request);
    if(!values)return {response:page({message:'Formato de PIN inválido.',status:400})};
-   const result=await store.pinLogin(values.pin);
-   if(result.ok&&isToken(result.token))return {response:redirect({'set-cookie':cookie(result.token)})};
+   const result=await accountStore.pinLogin(values.pin);
+   if(result.ok&&isToken(result.token))return {response:withProfile(redirect({'set-cookie':cookie(result.token)}),profile)};
    const code=result.status===429?429:401;
-   return {response:page({message:code===429?'Muitas tentativas. Aguarde antes de tentar novamente.':'PIN inválido ou acesso ainda não configurado.',status:code})};
+   return {response:page({message:code===429?'Muitas tentativas. Aguarde antes de tentar novamente.':'PIN inválido.',status:code})};
   }
-  const token=tokenFrom(request);
-  const session=token?await store.pinSession(token):null;
   if(!session){
    if(((path==='/'||path==='/index.html')&&['GET','HEAD'].includes(method))||(path==='/api/clinical/login'&&method==='GET')){
-    const state=await store.pinStatus();
+    const state=await accountStore.pinStatus();
     // Página pública informativa e corretamente instalável, não uma sessão clínica.
     // Falha real de configuração ou de banco permanece 503 acima/no catch.
-    const landing=state.enrolled?page():page({mode:'activate',message:inviteEnabled(env)?'':'Convite indisponível ou expirado. Solicite um novo convite privado.'});
+    const landing=state.enrolled?page():page({mode:'activate'});
     return {response:method==='HEAD'?new Response(null,landing):landing};
    }
    return {response:json('Sessão profissional ausente. Entre com seu PIN.',401)};
@@ -352,6 +366,6 @@ export async function authorizePinRequest(request,env,serveStatic){
   if(!validEmail(session.email))return {response:json('Identidade inválida',401)};
   if(!['GET','HEAD'].includes(method)&&!originOk(request,url))return {response:json('Origem não autorizada',403)};
   if(path==='/api/clinical/login'&&method==='GET')return {response:redirect(session.renew?{'set-cookie':cookie(token)}:{})};
-  return {identity:{email:session.email,aud:'formclin-pin'},renewCookie:session.renew?cookie(token):null};
+  return {identity:{email:session.email,aud:'formclin-pin',sharedScienceAdmin:!profile},renewCookie:session.renew?cookie(token):null};
  }catch(_){return {response:json('Autenticação temporariamente indisponível',503)}}
 }
