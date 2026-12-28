@@ -1,8 +1,8 @@
-# FormClin — Inteligência Clínica e Magistral
+# ClinFormulas — Inteligência Clínica e Magistral
 
-**Status:** v0.7.2 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
+**Status:** v0.7.3 • GPT-OSS-120B configurado via Cloudflare Workers AI (raciocínio alto). Versão em validação; não constitui liberação para pacientes reais. As propostas continuam sendo rascunhos sob revisão farmacêutica obrigatória.
 
-Este repositório contém o código-fonte do FormClin (anteriormente LifeMag IA), **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
+Este repositório contém o código-fonte do ClinFormulas (anteriormente FormClin e LifeMag IA), **isolado dos sistemas CSC**. O desenvolvimento segue o visual aprovado A (Clínico Premium), B (Conversa Inteligente) e C (Studio Magistral), usando o ícone oficial escuro.
 
 ## Estrutura
 - `index.html`: entrada do aplicativo.
@@ -241,3 +241,11 @@ Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
 - Recuperação administrativa continua possível via Secret temporário `FORMCLIN_PIN_CONFIG` no formato `{"owner":"IDENTIFICADOR_INTERNO_ANTERIOR","pin":"NOVO_PIN","revision":2}`, com revisão crescente. Não é necessário criar este Secret para a ativação normal por convite.
 - Testes locais: 18 conjuntos aprovados (incluindo nove verificações de PIN e quatro novas de convite com SQLite/Web Crypto reais). Validação real do Worker, da IA e validação clínica permanecem por confirmar. Nenhum serviço pago contratado.
 - Referências: https://developers.cloudflare.com/workers/configuration/cloudflare-access/ e https://developers.cloudflare.com/workers/runtime-apis/web-crypto/.
+
+## v0.7.3 — identidade oficial ClinFormulas
+
+- Nome público escolhido pelo proprietário em 28/12/2026: **ClinFormulas — Inteligência Clínica e Magistral**, com atualização de título, manifesto PWA, cabeçalho, assistente científico, login/ativação por PIN e documentos.
+- Mantidos ícone oficial do almofariz e pistilo, propósito funcional, identidade clínica e layout; adaptação de largura da marca para telas menores. Não se aplica novo desenho do logotipo.
+- **Nenhuma alteração** no Worker `lifemag-ia-clinico`, URL pública, repositório, configurações Cloudflare, bindings, chaves de prontuário, modelos de IA, convite de ativação, nome do objeto de autenticação ou cookie de sessão. Preservar a migração de acesso já planejada; o mesmo convite continua válido até o seu prazo ou até ser usado.
+- Testes locais: 18 conjuntos aprovados, incluindo identidade visual, lógica, autenticação e convite. GitHub Pages e implantação Cloudflare são verificações separadas. O teste real da IA e homologação clínica permanecem pendentes.
+- O nome foi pesquisado por radical na base do INPI (28/12/2026, dados atualizados até 22/12/2026); nenhum resultado para ClinFormulas, ClinFormula e Clin Formula. Isso não equivale a registro formal ou garantia de exclusividade.

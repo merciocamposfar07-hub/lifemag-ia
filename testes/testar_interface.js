@@ -8,13 +8,13 @@ const js = read('src/app.js');
 const css = read('src/style.css');
 const html = read('index.html');
 const cases = [
-  ['identidade FormClin no título, cabeçalho, documentos e PWA', () => {
-    assert.match(html, /<title>FormClin \| Inteligência Clínica e Magistral/);
-    assert.match(js, /class="brandname">Form<em>Clin<\/em>/);
-    assert.match(js, /class="print-brand">Form<em>Clin<\/em>/);
+  ['identidade ClinFormulas no título, cabeçalho, documentos e PWA', () => {
+    assert.match(html, /<title>ClinFormulas \| Inteligência Clínica e Magistral/);
+    assert.match(js, /class="brandname">Clin<em>Formulas<\/em>/);
+    assert.match(js, /class="print-brand">Clin<em>Formulas<\/em>/);
     const manifest=JSON.parse(read('manifest.webmanifest'));
-    assert.equal(manifest.name,'FormClin'); assert.equal(manifest.short_name,'FormClin');
-    assert.doesNotMatch(js, /LifeMag IA|LIFEMAG IA|Life<em>Mag/);
+    assert.equal(manifest.name,'ClinFormulas'); assert.equal(manifest.short_name,'ClinFormulas');
+    assert.doesNotMatch(js, /LifeMag IA|LIFEMAG|Life<em>Mag|FormClin|FORMCLIN|Form<em>Clin/);
   }],
   ['rebranding preserva o Worker, o armazenamento e os identificadores existentes', () => {
     assert.equal(JSON.parse(read('wrangler.json')).name,'lifemag-ia-clinico');

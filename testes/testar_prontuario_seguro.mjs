@@ -130,7 +130,7 @@ await check('PIN: provisionamento exclusivamente pelo Secret e login com PIN; co
  assert.equal((await authStore.pinStatus()).enrolled,false);
  env.FORMCLIN_PIN_CONFIG=config(pin);
  const initial=await call('/');
- assert.equal(initial.status,200);assert.match(await initial.text(),/Acesse o FormClin/);
+ assert.equal(initial.status,200);assert.match(await initial.text(),/Acesse o ClinFormulas/);
  assert.equal((await authStore.pinStatus()).enrolled,true);
  const wrong=await call('/auth/login','POST',{pin:changedPin});assert.equal(wrong.status,401);
  const login=await call('/auth/login','POST',{pin});assert.equal(login.status,303);session=getCookie(login);
@@ -139,7 +139,7 @@ await check('PIN: provisionamento exclusivamente pelo Secret e login com PIN; co
 await check('PIN: Access não libera API e cookie inválido é recusado',async()=>{
  assert.equal((await call('/api/capabilities','GET',undefined,{},trusted)).status,401);
  assert.equal((await call('/api/clinical/state','GET',undefined,{cookie:'__Host-formclin_session='+ 'a'.repeat(64)})).status,401);
- assert.match(await (await call('/')).text(),/Acesse o FormClin/);
+ assert.match(await (await call('/')).text(),/Acesse o ClinFormulas/);
  const r=await worker.fetch(new Request('https://outro.example.org/'),env,trusted);
  assert.equal(r.status,404);
 });

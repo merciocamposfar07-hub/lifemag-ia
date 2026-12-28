@@ -276,7 +276,7 @@ async function tests(){
   ['HTML é protegido e servido pelo mesmo Worker',async()=>{
     const r=await worker.fetch(request('/'),env,access);
     assert.equal(r.status,200);
-    assert.ok((await r.text()).includes('FormClin'));
+    assert.ok((await r.text()).includes('ClinFormulas'));
     assert.ok(r.headers.get('content-security-policy').includes('frame-ancestors'));
   }],
   ['arquivos JS privados disponíveis apenas autenticados',async()=>{
