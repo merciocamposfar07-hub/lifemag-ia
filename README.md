@@ -222,3 +222,11 @@ O Worker oferece `POST /api/clinical/selftest` com Cloudflare Access e validaç�
 - Nome público atualizado no aplicativo, manifesto PWA, documentos e assistente; preservado o ícone oficial do gral e pistilo.
 - O endereço de produção, nome técnico do Worker, repositório, chaves locais, bindings, classes Durable Object e identificadores persistentes continuam iguais para não romper acesso nem perder dados.
 - A configuração GPT-OSS-120B permanece inalterada. A publicação em produção e a validação real continuam etapas separadas dos testes automatizados.
+
+### Publicação e conferência da identidade
+
+O nome público é **FormClin**. O Worker `lifemag-ia-clinico`, o repositório `lifemag-ia` e o endereço protegido existente permanecem como identificadores técnicos. A alteração desses identificadores requer verificar as rotas, o Cloudflare Access e a continuidade dos dados antes da migração.
+
+A integração direta Cloudflare Workers Builds deve ter acesso ao repositório `lifemag-ia` e observar a branch `main`. Após uma atualização da branch, conferir o build e a implantação em **Deployments** no painel do Worker. A publicação do GitHub Pages não comprova a implantação do backend. Após confirmação da versão ativa, realizar o autoteste autenticado da IA com dados fictícios na Central Científica. Não considerar a publicação nem os testes simulados como homologação clínica.
+
+Documentação: https://developers.cloudflare.com/workers/ci-cd/builds/.
