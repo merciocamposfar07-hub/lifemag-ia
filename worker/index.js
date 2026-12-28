@@ -16,7 +16,7 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.7.6';
+const RELEASE='0.7.7';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -387,7 +387,7 @@ async function importOfficialDocument(request,env,identity){
 }
 function serveStatic(request){
   const url=new URL(request.url);
-  const pathname=url.pathname==='/'?'/index.html':url.pathname==='/instalar'?'/install.html':url.pathname==='/instalar-ios'?'/ClinFormulas.mobileconfig':url.pathname==='/apple-touch-icon-precomposed.png'?'/apple-touch-icon.png':url.pathname;
+  const pathname=url.pathname==='/'?'/index.html':url.pathname==='/apple-touch-icon-precomposed.png'?'/apple-touch-icon.png':url.pathname;
   if(request.method!=='GET'&&request.method!=='HEAD')return reply({error:'Método não permitido'},405);
   if(!Object.prototype.hasOwnProperty.call(STATIC_ASSETS,pathname))
     return reply({error:'Arquivo não encontrado'},404);
@@ -407,9 +407,7 @@ function serveStatic(request){
   };
   // Apenas a imagem pública versionada pode ser armazenada pelo cache nativo do iOS.
   if(pathname==='/clinformulas-touch-180-v076.png')headers['cache-control']='public, max-age=31536000, immutable';
-  if(pathname==='/ClinFormulas.mobileconfig')headers['content-disposition']='attachment; filename="ClinFormulas.mobileconfig"';
   if(pathname==='/sw.js')headers['service-worker-allowed']='/';
-  if(pathname==='/install.html')headers['x-clinformulas-version']=RELEASE;
   return new Response(request.method==='HEAD'?null:data,{status:200,headers});
 }
 export default {

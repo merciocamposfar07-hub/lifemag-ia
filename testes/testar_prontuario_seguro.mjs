@@ -118,8 +118,8 @@ function getCookie(response){
 await check('PIN: sem Secret, visitante e identidade Access não criam conta nem acessam dados',async()=>{
  assert.equal((await call('/api/clinical/state')).status,401);
  assert.equal((await call('/api/assist','POST',{pin})).status,401);
- assert.equal((await call('/','GET')).status,503);
- assert.equal((await call('/','GET',undefined,{},trusted)).status,503);
+ assert.equal((await call('/','GET')).status,200);
+ assert.equal((await call('/','GET',undefined,{},trusted)).status,200);
  assert.equal((await call('/auth/enroll','POST',{pin,confirm:pin},{'cf-access-authenticated-user-email':owner},trusted)).status,404);
  assert.equal((await authStore.pinStatus()).enrolled,false);
 });
@@ -269,21 +269,31 @@ await check('Convite: não pode ser reutilizado para alterar PIN ou criar login,
 });
 console.log('Convite privado inicial: 4 verificações adicionais concluídas');
 
-// Instalador oficial: somente arquivos públicos estáticos, inclusive sem PIN configurado.
-await check('Instalador: página pública não revela dados, convite ou sessão e mantém o prontuário bloqueado',async()=>{
- const entry=await inviteCall('/instalar');
+// Instalação nativa: links antigos redirecionam à página do próprio aplicativo.
+await check('Instalação nativa: entrada única, página pública sem dados e sem perfil',async()=>{
+ for(const path of ['/instalar','/install.html','/instalar-ios','/ClinFormulas.mobileconfig']){
+  const r=await inviteCall(path);
+  assert.equal(r.status,302);
+  assert.equal(r.headers.get('location'),'/');
+  assert.equal(r.headers.get('content-disposition'),null);
+  assert.equal(r.headers.get('set-cookie'),null);
+  assert.equal(await r.text(),'');
+  assert.equal((await inviteCall(path,'POST')).status,405);
+ }
+ const entry=await inviteCall('/');
  assert.equal(entry.status,200);
- assert.equal(entry.headers.get('x-clinformulas-version'),'0.7.6');
  assert.equal(entry.headers.get('set-cookie'),null);
  assert.match(entry.headers.get('cache-control'),/no-store/);
  const html=await entry.text();
- assert.match(html,/href="\/instalar-ios"/);
- assert.match(html,/id="install-android"/);
+ assert.match(html,/<title>ClinFormulas<\/title>/);
+ assert.doesNotMatch(html,/Instalar no iPhone|Instalar no Android|mobileconfig|href="\/instalar"/);
  assert.doesNotMatch(html,new RegExp(invite));
  assert.doesNotMatch(html,new RegExp(inviteDigest));
  assert.equal((await inviteCall('/api/clinical/state')).status,401);
  assert.equal((await inviteCall('/src/app.js')).status,401);
- assert.notEqual((await inviteCall('/instalar','POST')).status,200);
+ const head=await inviteCall('/','HEAD');
+ assert.equal(head.status,200);
+ assert.equal(await head.text(),'');
  const denied=await worker.fetch(new Request('https://outro.example/instalar'),invitationEnv,{});
  assert.equal(denied.status,404);
 });
@@ -306,25 +316,6 @@ await check('Instalador: manifesto e ícones oficiais 180/192/512 são acessíve
   assert.equal(b.readUInt32BE(20),Number(icon.sizes.split('x')[1]));
  }
 });
-await check('Instalador: iOS recebe exclusivamente perfil Web Clip com ícone oficial e endereço de produção',async()=>{
- const r=await inviteCall('/instalar-ios');
- assert.equal(r.status,200);
- assert.equal(r.headers.get('content-type'),'application/x-apple-aspen-config');
- assert.equal(r.headers.get('content-disposition'),'attachment; filename="ClinFormulas.mobileconfig"');
- const xml=await r.text();
- assert.equal((xml.match(/<string>com\.apple\.webClip\.managed<\/string>/g)||[]).length,1);
- assert.equal((xml.match(/<key>PayloadType<\/key>/g)||[]).length,2);
- assert.match(xml,/<string>https:\/\/lifemag-ia-clinico\.merciocamposfar07\.workers\.dev\/<\/string>/);
- const icon=Buffer.from(await (await inviteCall('/apple-touch-icon.png')).arrayBuffer());
- const embedded=xml.match(/<key>Icon<\/key>\s*<data>([\s\S]*?)<\/data>/);
- assert.ok(embedded);
- assert.deepEqual(Buffer.from(embedded[1].replace(/\s/g,''),'base64'),icon);
- assert.match(xml,/<key>IsRemovable<\/key>\s*<true\/>/);
- assert.equal(await (await inviteCall('/ClinFormulas.mobileconfig')).text(),xml);
- const head=await inviteCall('/instalar-ios','HEAD');
- assert.equal(head.headers.get('content-disposition'),r.headers.get('content-disposition'));
- assert.equal(await head.text(),'');
-});
 await check('Instalador: service worker não utiliza armazenamento de cache e o Android tem alternativa pelo menu',async()=>{
  const sw=await inviteCall('/sw.js');
  assert.equal(sw.status,200);
@@ -333,11 +324,11 @@ await check('Instalador: service worker não utiliza armazenamento de cache e o 
  assert.doesNotMatch(script,/caches\.|localStorage|indexedDB/);
  assert.doesNotThrow(()=>new Function(script));
  const js=await(await inviteCall('/src/install.js')).text();
- assert.match(js,/beforeinstallprompt/);
- assert.match(js,/Adicionar à tela inicial/);
+ assert.doesNotMatch(js,/beforeinstallprompt|\.prompt\(|preventDefault/);
+ assert.match(js,/serviceWorker\.register/);
  assert.doesNotThrow(()=>new Function(js));
 });
-await check('Instalador: versão nova do ícone do Safari é pública, idêntica ao perfil iOS e usa cache independente',async()=>{
+await check('Instalador: versão nova do ícone do Safari é pública, idêntica ao ícone oficial e usa cache independente',async()=>{
  const direct=await inviteCall('/clinformulas-touch-180-v076.png');
  assert.equal(direct.status,200);
  assert.equal(direct.headers.get('content-type'),'image/png');
@@ -348,7 +339,7 @@ await check('Instalador: versão nova do ícone do Safari é pública, idêntica
  const precomposed=Buffer.from(await(await inviteCall('/apple-touch-icon-precomposed.png')).arrayBuffer());
  assert.deepEqual(bytes,precomposed);
  assert.deepEqual(await(await inviteCall('/manifest-clinformulas-ios-v076.webmanifest')).json(),await(await inviteCall('/manifest.webmanifest')).json());
- for(const path of ['/instalar','/']){
+ for(const path of ['/','/index.html']){
   const html=await(await inviteCall(path)).text();
   assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
   assert.match(html,/rel="apple-touch-icon-precomposed" sizes="180x180" href="\/clinformulas-touch-180-v076.png"/);
