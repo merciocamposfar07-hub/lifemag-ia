@@ -866,3 +866,16 @@ body{color:#122e49}
 @media(max-width:360px){
  .mobile-brand .brandline{gap:5px}
 }
+
+/* ClinFormulas — acompanhamento rápido e independente */
+.context-patient{margin-bottom:16px;max-width:100%;}
+.monitoring-overflow{overflow-x:auto;margin:16px 0;}
+.measurement-table{width:100%;border-collapse:collapse;font-size:15px;}
+.measurement-table th,.measurement-table td{padding:9px;border:1px solid #c5d2dd;min-width:54px;vertical-align:top;overflow-wrap:anywhere;}
+.measurement-table th{background:#e9f1f6;color:#16324b;}
+.measurement-chart{margin:12px 0;padding:12px;border:1px solid #c5d2dd;border-radius:12px;}
+.measurement-chart svg{display:block;width:100%;max-width:640px;height:auto;}
+.measurement-chart figcaption,.measurement-chart p{font-size:15px;color:#173650;}
+.notice.warn{border:2px solid #b45309;background:#fff7ed;color:#7c2d12;font-weight:600;}
+.print-page .measurement-table{font-size:11px;}
+.print-page .measurement-table th,.print-page .measurement-table td{padding:6px;min-width:0;height:20px;}

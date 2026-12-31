@@ -35,7 +35,7 @@ const ctx={
   console,
   confirm:()=>false,
 };
-const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,renderPaper,readStore });',ctx);
+const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap });',ctx);
 const cases=[];
 function test(name,fn){cases.push([name,fn])}
 function formSubmit(id,values){api.handleSubmit({target:{id,values,matches:()=>true},preventDefault(){}})}
@@ -105,6 +105,70 @@ test('armazenamento permanece local e não vinculado ao Portal CSC',()=>{
   assert.equal(api.readStore().patients.length,1);
   assert.equal(api.readStore().visits.length,2);
   assert.ok(!store.includes('portalTacs'));
+});
+test('Nova formulação abre editor direto e salva sem paciente',()=>{
+ api.handleClick({target:{closest:()=>({dataset:{action:'new-formula'}})}});
+ assert.equal(api.ui.page,'editor');
+ assert.equal(api.data.visits.at(-1).patientId,null);
+ assert.match(api.editor(),/Composição magistral/);
+ formSubmit('formula-form',{formulaName:'Fórmula fictícia sem cadastro',duration:'10'});
+ assert.equal(api.readStore().visits.at(-1).formulaName,'Fórmula fictícia sem cadastro');
+});
+test('avaliação sem vínculo e cadastro com telefone opcional',()=>{
+ api.startVisit(null);
+ assert.equal(api.ui.page,'conversation');
+ formSubmit('assessment-form',{symptoms:'Sintoma fictício'});
+ assert.equal(api.data.visits.at(-1).assessment.symptoms,'Sintoma fictício');
+ api.ui.patientId=null;
+ formSubmit('patient-form',{name:'Paciente sem telefone'});
+ assert.equal(api.data.patients.at(-1).phone,'');
+});
+test('orientação avulsa salva sem modificar a formulação anterior',()=>{
+ api.handleClick({target:{closest:()=>({dataset:{page:'orientation'}})}});
+ assert.equal(api.ui.page,'orientation');
+ assert.match(api.orientation(),/Medicamento \/ princípio ativo/);
+ formSubmit('orientation-form',{treatmentName:'Orientação de teste',posology:'Texto fictício'});
+ assert.equal(api.data.visits.at(-1).kind,'industrial');
+ assert.equal(api.data.visits.at(-1).treatmentName,'Orientação de teste');
+ assert.equal(api.data.visits.at(-1).patientId,null);
+ assert.equal(api.data.visits.find(x=>x.formulaName==='Fórmula fictícia sem cadastro').kind,'magistral');
+});
+test('mapa hipertensivo registra medidas, identifica alerta e mantém unidades',()=>{
+ api.handleClick({target:{closest:()=>({dataset:{page:'pressure'}})}});
+ assert.equal(api.ui.page,'pressure');
+ formSubmit('monitoring-form',{date:'2026-11-01',time:'09:10',systolic:'185',diastolic:'121',pulse:'82',notes:'Teste'});
+ const m=api.activeMap('pressure');
+ assert.ok(m);assert.equal(m.patientId,null);assert.equal(m.records.length,1);
+ assert.match(api.measurementAlert('pressure',m.records[0]),/PA muito elevada/);
+ assert.match(api.monitoringPage('pressure'),/185/);
+ assert.match(api.monitoringPage('pressure'),/Imprimir ficha em branco/);
+ assert.equal(api.normalizeMeasurement('pressure',{date:'2026-02-31',time:'09:10',systolic:'120',diastolic:'80'}),null);
+ assert.equal(api.normalizeMeasurement('pressure',{date:'2026-11-01',time:'09:10',systolic:'80',diastolic:'120'}),null);
+});
+test('mapa glicêmico é independente e contextualmente registra valores',()=>{
+ api.handleClick({target:{closest:()=>({dataset:{page:'glucose'}})}});
+ formSubmit('monitoring-form',{date:'2026-11-01',time:'11:00',glucose:'65',context:'Jejum'});
+ const m=api.activeMap('glucose');assert.equal(m.records.length,1);
+ assert.equal(m.records[0].context,'Jejum');
+ assert.match(api.measurementAlert('glucose',m.records[0]),/Glicemia baixa/);
+ assert.equal(api.data.monitoringCases.length,2);
+ assert.equal(api.readStore().monitoringCases.length,2);
+ assert.match(api.monitoringPage('glucose'),/mg\/dL/);
+ assert.equal(api.normalizeMeasurement('glucose',{date:'2026-11-01',time:'11:00',glucose:'abc'}),null);
+});
+test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',()=>{
+ api.data.settings.professionalAddress='Endereço autônomo de teste';
+ api.ui.printProfile='autonomo';
+ const person=api.data.patients[0],m=api.activeMap('glucose');
+ const pdf=api.renderPaper('glucose',{date:'2026-11-01'},person,m);
+ assert.match(pdf,/Endereço autônomo de teste/);assert.match(pdf,/MAPA DE GLICEMIA CAPILAR/);
+ assert.match(pdf,/65/);
+ assert.doesNotMatch(pdf,/Farmácia Barata do Trabalhador/);
+ api.ui.printProfile='farmacia';
+ const blank=api.renderPaper('pressure',{date:'2026-11-01'},{},null);
+ assert.match(blank,/Farmácia Barata do Trabalhador/);
+ assert.match(blank,/MAPA HIPERTENSIVO/);
+ assert.equal((blank.match(/<tr>/g)||[]).length,16);
 });
 let failures=0;
 for(const [name,fn] of cases){

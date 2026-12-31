@@ -365,3 +365,23 @@ await check('Instalador: versão nova do ícone do Safari é pública, idêntica
  }
  assert.equal((await inviteCall('/api/clinical/state')).status,401);
 });
+
+await check('prontuário aceita rascunho sem paciente sem permitir vínculo inexistente',async()=>{
+ const db=makeStore(),st=example();st.visits[0].patientId=null;
+ assert.equal((await db.save({revision:0,state:st})).ok,true);
+ assert.equal((await db.read()).state.visits[0].patientId,null);
+ st.visits[0].patientId='pac_ausente';
+ assert.equal((await db.save({revision:1,state:st})).status,422);
+});
+await check('mapas coexistem com prontuário legado, validam unidade/contexto e isolamento',async()=>{
+ const db=makeStore(),st=example();
+ st.monitoringCases=[{id:'map_pressao',type:'pressure',patientId:person.id,createdAt:'2026-11-01T12:00:00Z',records:[{id:'med_pressao',date:'2026-11-01',time:'09:00',systolic:128,diastolic:78,pulse:72,notes:''}]},{id:'map_glicose',type:'glucose',patientId:null,createdAt:'2026-11-01T12:00:00Z',records:[{id:'med_glicose',date:'2026-11-01',time:'09:00',glucose:103,context:'Jejum',minutesAfterMeal:null,notes:''}]}];
+ assert.equal((await db.save({revision:0,state:st})).ok,true);
+ const result=await db.read();assert.equal(result.state.monitoringCases.length,2);
+ assert.equal(result.state.monitoringCases[1].records[0].glucose,103);
+ st.monitoringCases[0].records[0].systolic=50;
+ assert.equal((await db.save({revision:1,state:st})).status,422);
+ st.monitoringCases[0].records[0].systolic=128;st.monitoringCases[1].patientId='pac_ausente';
+ assert.equal((await db.save({revision:1,state:st})).status,422);
+ assert.equal((await makeStore().read()).state,null);
+});
