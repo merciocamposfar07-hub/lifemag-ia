@@ -61,6 +61,9 @@ const validState=s=>{
        !Number.isFinite(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date||
        typeof r.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)||
        typeof r.notes!=='string'||r.notes.length>500)return false;
+    if(r.medicationUse!==undefined&&!['Não informado','Sim','Não'].includes(r.medicationUse))return false;
+    if(r.medicationNames!==undefined&&(typeof r.medicationNames!=='string'||r.medicationNames.length>1000))return false;
+    if(r.glucoseMedicationAdherence!==undefined&&!['Não informado','Tomou','Não tomou','Não se aplica'].includes(r.glucoseMedicationAdherence))return false;
     if(c.type==='pressure'){
       if(r.antihypertensiveAdherence!==undefined&&!['Não informado','Tomou','Não tomou','Não se aplica'].includes(r.antihypertensiveAdherence))return false;
       if(['controlledMedication','anxietyMedication','depressionMedication'].some(k=>r[k]!==undefined&&!['Não informado','Sim','Não'].includes(r[k])))return false;

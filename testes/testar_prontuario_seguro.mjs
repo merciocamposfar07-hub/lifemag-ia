@@ -388,12 +388,14 @@ await check('mapas coexistem com prontuário legado, validam unidade/contexto e 
 
 await check('adesão e uso de medicamentos são opcionais e persistem com validação',async()=>{
  const db=makeStore(),st=example();
- const r={id:'med_adesao',date:'2026-11-01',time:'09:00',systolic:128,diastolic:78,pulse:72,notes:'',antihypertensiveAdherence:'Tomou',controlledMedication:'Sim',anxietyMedication:'Não',depressionMedication:'Não informado'};
+ const r={id:'med_adesao',date:'2026-11-01',time:'09:00',systolic:128,diastolic:78,pulse:72,notes:'',antihypertensiveAdherence:'Tomou',controlledMedication:'Sim',anxietyMedication:'Não',depressionMedication:'Não informado',medicationUse:'Sim',medicationNames:'Medicamento de teste 50 mg'};
  st.monitoringCases=[{id:'map_adesao',type:'pressure',patientId:null,createdAt:'2026-11-01T12:00:00Z',records:[r]}];
  assert.equal((await db.save({revision:0,state:st})).ok,true);
  assert.deepEqual((await db.read()).state.monitoringCases[0].records[0],r);
  r.antihypertensiveAdherence='inválido';assert.equal((await db.save({revision:1,state:st})).status,422);
  r.antihypertensiveAdherence='Tomou';r.anxietyMedication='inválido';assert.equal((await db.save({revision:1,state:st})).status,422);
+ r.anxietyMedication='Não';r.medicationNames='x'.repeat(1001);assert.equal((await db.save({revision:1,state:st})).status,422);
+ r.medicationNames='Teste';r.medicationUse='inválido';assert.equal((await db.save({revision:1,state:st})).status,422);
 });
 await check('seleção de exames opcional persiste e rejeita contexto inválido',async()=>{
  const db=makeStore(),st=example();

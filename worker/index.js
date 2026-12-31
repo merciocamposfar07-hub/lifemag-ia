@@ -1,3 +1,4 @@
+import {serveOcrAsset} from './ocr-assets.js';
 import {STATIC_ASSETS} from './assets.generated.mjs';
 import {authorizePinRequest,originOk} from './pin-auth.js';
 import {searchIndexedEvidence} from './science-index.js';
@@ -16,7 +17,7 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.8.3';
+const RELEASE='0.8.4';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -421,6 +422,7 @@ export default {
   },
   async fetch(request,env,ctx){
     const url=new URL(request.url);
+    if(url.pathname.startsWith('/ocr/v7/'))return serveOcrAsset(request);
     if(env.FORMCLIN_PIN_AUTH==='enabled'){
       const gate=await authorizePinRequest(request,env,serveStatic);
       if(gate.response)return gate.response;

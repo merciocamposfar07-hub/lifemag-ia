@@ -35,7 +35,7 @@ const ctx={
   console,
   confirm:()=>false,
 };
-const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap,pressurePeriod,examPatientProfile,examSuggestions,examSelection,patientDocumentPanel,saveExamSelection });',ctx);
+const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap,pressurePeriod,examPatientProfile,examSuggestions,examSelection,patientDocumentPanel,saveExamSelection,medicationDetailsVisible });',ctx);
 const cases=[];
 function test(name,fn){cases.push([name,fn])}
 function formSubmit(id,values){api.handleSubmit({target:{id,values,matches:()=>true},preventDefault(){}})}
@@ -136,12 +136,12 @@ test('orientação avulsa salva sem modificar a formulação anterior',()=>{
 test('mapa hipertensivo registra medidas, identifica alerta e mantém unidades',()=>{
  api.handleClick({target:{closest:()=>({dataset:{page:'pressure'}})}});
  assert.equal(api.ui.page,'pressure');
- formSubmit('monitoring-form',{date:'2026-11-01',time:'09:10',systolic:'185',diastolic:'121',pulse:'82',antihypertensiveAdherence:'Não tomou',controlledMedication:'Sim',anxietyMedication:'Não',depressionMedication:'Sim',notes:'Teste'});
+ formSubmit('monitoring-form',{date:'2026-11-01',time:'09:10',systolic:'185',diastolic:'121',pulse:'82',antihypertensiveAdherence:'Não tomou',controlledMedication:'Sim',anxietyMedication:'Não',depressionMedication:'Sim',medicationUse:'Sim',medicationNames:'Medicamento teste 50 mg',notes:'Teste'});
  const m=api.activeMap('pressure');
  assert.ok(m);assert.equal(m.patientId,null);assert.equal(m.records.length,1);
  assert.match(api.measurementAlert('pressure',m.records[0]),/PA muito elevada/);
  assert.match(api.monitoringPage('pressure'),/185/);
- const r=m.records[0];assert.equal(r.antihypertensiveAdherence,'Não tomou');assert.equal(r.controlledMedication,'Sim');assert.equal(r.anxietyMedication,'Não');assert.equal(r.depressionMedication,'Sim');
+ const r=m.records[0];assert.equal(r.antihypertensiveAdherence,'Não tomou');assert.equal(r.controlledMedication,'Sim');assert.equal(r.anxietyMedication,'Não');assert.equal(r.depressionMedication,'Sim');assert.equal(r.medicationNames,'Medicamento teste 50 mg');assert.match(api.renderPaper('pressure',{date:'2026-11-01'},{},m),/Medicamento teste 50 mg/);assert.equal(api.medicationDetailsVisible({controlledMedication:'Sim'}),true);assert.equal(api.medicationDetailsVisible({antihypertensiveAdherence:'Não tomou'}),true);assert.equal(api.medicationDetailsVisible({medicationUse:'Não'}),false);
  const chart=html=>decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
  const svg=chart(api.monitoringPage('pressure'));assert.match(svg,/#1559a7/);assert.match(svg,/#b45309/);assert.match(svg,/#b91c1c/);assert.match(svg,/Não tomou/);assert.match(svg,/PAS — sistólica/);
  assert.equal(chart(api.renderPaper('pressure',{date:'2026-11-01'},{},m)),svg);
@@ -153,9 +153,9 @@ test('mapa hipertensivo registra medidas, identifica alerta e mantém unidades',
 });
 test('mapa glicêmico é independente e contextualmente registra valores',()=>{
  api.handleClick({target:{closest:()=>({dataset:{page:'glucose'}})}});
- formSubmit('monitoring-form',{date:'2026-11-01',time:'11:00',glucose:'65',context:'Jejum'});
+ formSubmit('monitoring-form',{date:'2026-11-01',time:'11:00',glucose:'65',context:'Jejum',medicationUse:'Sim',glucoseMedicationAdherence:'Tomou',medicationNames:'Medicamento teste 500 mg'});
  const m=api.activeMap('glucose');assert.equal(m.records.length,1);
- assert.equal(m.records[0].context,'Jejum');
+ assert.equal(m.records[0].context,'Jejum');assert.equal(m.records[0].medicationNames,'Medicamento teste 500 mg');assert.equal(m.records[0].glucoseMedicationAdherence,'Tomou');assert.match(api.renderPaper('glucose',{date:'2026-11-01'},{},m),/Medicamento teste 500 mg/);
  assert.match(api.measurementAlert('glucose',m.records[0]),/Glicemia baixa/);
  assert.equal(api.data.monitoringCases.length,2);
  assert.equal(api.readStore().monitoringCases.length,2);

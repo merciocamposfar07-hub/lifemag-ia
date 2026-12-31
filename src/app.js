@@ -1,5 +1,5 @@
 
-/* ClinFormulas v0.8.3 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
+/* ClinFormulas v0.8.4 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
 'use strict';
 const IMG = 'assets/clinformulas-install-512.png';
 const iconPaths = {
@@ -44,7 +44,7 @@ function clinicalSyncLabel(){
 }
 function updateClinicalSyncUi(){
  const el=document.getElementById('clinical-sync-state');
- if(el)el.textContent=clinicalSyncLabel();
+ if(el){el.textContent=clinicalSyncLabel();el.hidden=clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error;}
 }
 async function initializeClinicalRecords(){
  if(!clinicalCloudMode)return;
@@ -488,7 +488,7 @@ function visitPatientSelector(v){
 function pageLabel(){return {home:'Início',patients:'Pacientes',conversation:'Conversa Inteligente',editor:'Studio Magistral',formulas:'Minhas fórmulas',prescriptions:'Receituário',followup:'Acompanhamento',simulator:'Simulador',science:'Central Científica',docs:'Documentos',settings:'Configurações',orientation:'Orientação farmacêutica',pressure:'Mapa hipertensivo',glucose:'Mapa de glicemia capilar'}[ui.page]||'ClinFormulas';}
 function layout(){const count=getAlerts().length;return `<div class="app-shell ${ui.page==='home'?'is-home':''}">
 <aside class="side">${renderBrand()}<div class="side-label">ESPAÇO CLÍNICO</div><nav aria-label="Navegação principal">${navTop.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}</button>`).join('')}</nav><div class="side-label">FERRAMENTAS ESPECIALIZADAS</div><nav aria-label="Ferramentas">${navBottom.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}${p==='followup'&&count?` <span class="badge warn">${count}</span>`:''}</button>`).join('')}<button class="nav-item ${ui.page==='simulator'?'active':''}" data-page="simulator">${I('compare')} Simulador</button><button class="nav-item ${ui.page==='settings'?'active':''}" data-page="settings">${I('settings')} Configurações</button></nav><div class="side-footer">${I('shield',16)} ${clinicalCloudMode?'<strong>Prontuário protegido</strong><br>Utilize com revisão profissional; validação clínica independente ainda pendente.':'<strong>Protótipo de desenvolvimento</strong><br>Utilize apenas dados fictícios. Sem proteção de prontuários ou validação clínica.'}</div></aside>
-<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.3</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status">'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
+<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.4</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status" '+(clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error?'hidden':'')+'>'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
 <nav class="bottomnav" aria-label="Navegação principal e ferramentas"><button class="${ui.page==='home'?'active':''}" data-page="home" aria-label="Voltar ao início">${I('home')}<span>Início</span></button>${navBottom.map(([p,label,ic])=>`<button class="${p===ui.page?'active':''} ${p==='conversation'?'ai-center':''}" data-page="${p}" ${p==='conversation'?'aria-label="Abrir Conversa Inteligente"':''}>${p==='conversation'?`<span class="ai-orb">${I('sparkles',29)}</span>`:I(ic)}<span>${label}</span></button>`).join('')}</nav>`;}
 function pageHeader(title,desc,right=''){return `<div class="pageheader"><div><h1>${title}</h1><p>${desc}</p></div><div>${right}</div></div>`;}
 function empty(title,desc,iconName='info'){return `<div class="empty">${I(iconName,32)}<strong>${E(title)}</strong><br>${E(desc)}</div>`;}
@@ -730,7 +730,7 @@ const MEDICATION_ADHERENCE=['Não informado','Tomou','Não tomou','Não se aplic
 const MEDICATION_USE=['Não informado','Sim','Não'];
 const selectClinical=(name,label,values)=>'<div class="field"><label for="'+E(name)+'">'+E(label)+'</label><select name="'+E(name)+'" id="'+E(name)+'">'+values.map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select></div>';
 const safeChoice=(v,allowed)=>allowed.includes(v)?v:allowed[0];
-const usageSummary=r=>['Controlado: '+safeChoice(r.controlledMedication,MEDICATION_USE),'Ansiedade: '+safeChoice(r.anxietyMedication,MEDICATION_USE),'Depressão: '+safeChoice(r.depressionMedication,MEDICATION_USE)].join(' · ');
+const usageSummary=r=>['Controlado: '+safeChoice(r.controlledMedication,MEDICATION_USE),'Ansiedade: '+safeChoice(r.anxietyMedication,MEDICATION_USE),'Depressão: '+safeChoice(r.depressionMedication,MEDICATION_USE),'Outras: '+safeChoice(r.medicationUse,MEDICATION_USE)].join(' · ');
 const GLUCOSE_CONTEXTS=['Não informado','Jejum','Antes de refeição','Após refeição','Casual','Ao deitar','Madrugada'];
 function mapCases(type){return (data.monitoringCases||[]).filter(c=>c.type===type);}
 function activeMap(type){return mapCases(type).find(c=>c.id===ui.mapId)||null;}
@@ -757,7 +757,9 @@ function measurementAlert(type,r){
 function numericMeasurement(value,min,max){const raw=String(value??'').trim();if(!/^\d+$/.test(raw))return null;const n=Number(raw);return Number.isInteger(n)&&n>=min&&n<=max?n:null;}
 function normalizeMeasurement(type,val){
  if(!parseISODate(val.date)||val.date>yyyyMmDd()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(val.time||''))return null;
- const record={id:uid('med'),date:val.date,time:val.time,notes:String(val.notes||'').trim().slice(0,500)};
+ const record={id:uid('med'),date:val.date,time:val.time,notes:String(val.notes||'').trim().slice(0,500),
+  medicationUse:safeChoice(val.medicationUse,MEDICATION_USE),medicationNames:String(val.medicationNames||'').trim().slice(0,1000)};
+ if(type==='glucose')record.glucoseMedicationAdherence=safeChoice(val.glucoseMedicationAdherence,MEDICATION_ADHERENCE);
  if(type==='pressure'){
   record.antihypertensiveAdherence=safeChoice(val.antihypertensiveAdherence,MEDICATION_ADHERENCE);
   record.controlledMedication=safeChoice(val.controlledMedication,MEDICATION_USE);
@@ -798,10 +800,10 @@ function pressureDaySummary(rows){
 }
 function monitoringTable(type,rows){
  const isPA=type==='pressure';
- const header=isPA?['Data / período','Hora','PAS','PAD','FC (bpm)','Anti-hipertensivo','Uso de medicamentos','Observações']:['Data','Hora','Glicemia (mg/dL)','Contexto','Observações'];
+ const header=isPA?['Data / período','Hora','PAS','PAD','FC (bpm)','Anti-hipertensivo','Uso de medicamentos','Observações']:['Data','Hora','Glicemia (mg/dL)','Contexto','Medicações e observações'];
  const lines=rows.map(r=>r?.blankPeriod?[r.blankPeriod,...header.slice(1).map(()=> '')]:r?[
  fmtDate(r.date)+(isPA?' · '+pressurePeriod(r.time):''),r.time,...(isPA?[r.systolic,r.diastolic,r.pulse??'—',safeChoice(r.antihypertensiveAdherence,MEDICATION_ADHERENCE),usageSummary(r)]:[r.glucose,r.context+(r.minutesAfterMeal?' ('+r.minutesAfterMeal+' min)':'')]),
- [r.notes,measurementAlert(type,r)].filter(Boolean).join(' | ')
+ [!isPA?('Uso de medicamentos: '+safeChoice(r.medicationUse,MEDICATION_USE)+' · Adesão: '+safeChoice(r.glucoseMedicationAdherence,MEDICATION_ADHERENCE)):'',r.medicationNames?'Medicações: '+r.medicationNames:'',r.notes,measurementAlert(type,r)].filter(Boolean).join(' | ')
  ]:header.map(()=> ''));
  return '<table class="print-table measurement-table"><thead><tr>'+header.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+lines.map(row=>'<tr>'+row.map(x=>'<td>'+E(x||' ')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
@@ -845,6 +847,75 @@ function monitorStats(type,rows){
  if(!rows.length)return '';
  return type==='pressure'?'Média descritiva: '+average(rows,'systolic')+' / '+average(rows,'diastolic')+' mmHg · '+rows.length+' aferições':rows.length+' aferições · '+GLUCOSE_CONTEXTS.map(ctx=>{const r=rows.filter(x=>x.context===ctx);return r.length?ctx+': '+average(r,'glucose')+' mg/dL (n='+r.length+')':'';}).filter(Boolean).join(' · ');
 }
+function monitoringMedicationFields(){
+ return '<section class="medication-entry full" id="medication-entry" hidden><h3>Medicações em uso</h3><div class="field"><label for="medication-names">Nome e concentração (opcional)</label><textarea id="medication-names" name="medicationNames" rows="3" maxlength="1000" placeholder="Uma medicação por linha"></textarea></div><div class="btnrow medication-photo-actions"><label class="btn" for="medication-camera">Tirar foto</label><input id="medication-camera" class="medication-photo-input" type="file" accept="image/*" capture="environment" data-medication-photo><label class="btn" for="medication-gallery">Escolher foto</label><input id="medication-gallery" class="medication-photo-input" type="file" accept="image/*" data-medication-photo></div><p class="small muted">Fotografe a frente da embalagem. A leitura é feita no dispositivo; confira nome e concentração.</p><p class="small" id="medication-ocr-status" role="status"></p><div id="medication-ocr-review" hidden><div class="field"><label for="medication-ocr-text">Texto identificado — revise antes de usar</label><textarea id="medication-ocr-text" rows="4" maxlength="1000"></textarea></div><button class="btn" type="button" data-action="use-medication-ocr">Usar texto revisado</button></div></section>';
+}
+function medicationDetailsVisible(values){
+ return ['medicationUse','controlledMedication','anxietyMedication','depressionMedication'].some(k=>values[k]==='Sim')||
+ ['antihypertensiveAdherence','glucoseMedicationAdherence'].some(k=>['Tomou','Não tomou'].includes(values[k]));
+}
+function updateMonitoringMedicationFields(form){
+ const section=form?.querySelector('#medication-entry');if(!section)return;
+ const names=form.querySelector('#medication-names');
+ section.hidden=!medicationDetailsVisible(readForm(form))&&!names.value.trim();
+}
+let medicationOcrLoader=null;
+function loadMedicationOCR(){
+ if(window.Tesseract?.createWorker)return Promise.resolve(window.Tesseract);
+ if(medicationOcrLoader)return medicationOcrLoader;
+ medicationOcrLoader=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='/ocr/v7/tesseract.min.js';
+  const timeout=setTimeout(()=>{script.remove();reject(Error('OCR timeout'));},20000);
+  script.onload=()=>{clearTimeout(timeout);window.Tesseract?.createWorker?resolve(window.Tesseract):reject(Error('OCR indisponível'));};
+  script.onerror=()=>{clearTimeout(timeout);script.remove();reject(Error('OCR indisponível'));};
+  document.head.appendChild(script);
+ }).catch(error=>{medicationOcrLoader=null;throw error;});
+ return medicationOcrLoader;
+}
+async function medicationPhotoCanvas(file){
+ if(file.size>15*1024*1024||!file.type.startsWith('image/'))throw Error('Imagem inválida');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+  const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const context=c.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,c.width,c.height);context.drawImage(img,0,0,c.width,c.height);return c;
+ }finally{URL.revokeObjectURL(url);}
+}
+async function recognizeMedicationPhoto(form,file){
+ const status=form.querySelector('#medication-ocr-status'),review=form.querySelector('#medication-ocr-review');
+ if(form.dataset.ocrBusy==='yes')return;
+ if(!review.hidden){status.textContent='Confirme o texto da foto anterior antes de fotografar outro medicamento.';return;}
+ form.dataset.ocrBusy='yes';status.textContent='Preparando leitura da embalagem…';
+ let worker,canvas,timeout,expired=false;
+ try{
+  const task=(async()=>{
+   canvas=await medicationPhotoCanvas(file);
+   const api=await loadMedicationOCR();
+   if(expired||!form.isConnected)throw Error('OCR cancelado');
+   const root=location.origin+'/ocr/v7';
+   worker=await api.createWorker('por',1,{workerPath:root+'/worker.min.js',corePath:root+'/tesseract-core-lstm.js',langPath:root,workerBlobURL:false,cacheMethod:'none',logger:m=>{if(form.isConnected&&!expired)status.textContent=m.status==='recognizing text'?'Reconhecendo texto da embalagem… '+Math.round((m.progress||0)*100)+'%':'Preparando reconhecimento local…';}});
+   if(expired||!form.isConnected){await worker.terminate();worker=null;throw Error('OCR cancelado');}
+   const r=await worker.recognize(canvas);
+   return String(r?.data?.text||'').trim().slice(0,1000);
+  })();
+  const text=await Promise.race([task,new Promise((_,reject)=>{timeout=setTimeout(()=>{expired=true;reject(Error('OCR timeout'));},90000);})]);
+  if(!form.isConnected)return;
+  if(!text){status.textContent='Nenhum texto legível. Tente outra foto ou digite o nome.';return;}
+  form.querySelector('#medication-ocr-text').value=text;review.hidden=false;
+  status.textContent='Confira o nome e a concentração. Remova textos que não identificam a medicação.';
+ }catch(_){if(form.isConnected)status.textContent='Não foi possível ler a foto. Tente uma imagem mais nítida ou digite o nome; a aferição pode ser registrada normalmente.';}
+ finally{clearTimeout(timeout);if(worker)try{await worker.terminate();}catch(_){}if(canvas){canvas.width=0;canvas.height=0;}form.dataset.ocrBusy='no';}
+}
+function confirmMedicationOCR(form){
+ const field=form?.querySelector('#medication-names'),review=form?.querySelector('#medication-ocr-review'),text=form?.querySelector('#medication-ocr-text');
+ if(!field||!review||review.hidden||!text)return;
+ const value=text.value.trim();if(!value){review.hidden=true;return;}
+ const combined=[field.value.trim(),value].filter(Boolean).join('\n');
+ if(combined.length>1000){form.querySelector('#medication-ocr-status').textContent='O texto excede 1.000 caracteres. Revise a lista antes de confirmar.';return;}
+ field.value=combined;review.hidden=true;text.value='';form.querySelector('#medication-ocr-status').textContent='Texto adicionado. Você pode fotografar outra medicação ou registrar a aferição.';
+}
+
 function monitoringPage(type){
  const config=MAP_TYPES[type],m=activeMap(type),rows=sortedMeasurements(m),last=rows.at(-1);
  const now=new Date(),time=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
@@ -854,7 +925,7 @@ function monitoringPage(type){
  (type==='pressure'?pressureDaySummary(rows):'')+'<form id="monitoring-form"><div class="form-grid">'+field('date','Data',yyyyMmDd(),true,'date')+field('time','Horário',time,true,'time')+
  (type==='pressure'?field('systolic','Sistólica (mmHg)','',true,'number')+field('diastolic','Diastólica (mmHg)','',true,'number')+field('pulse','Frequência cardíaca (bpm)','',false,'number')+selectClinical('antihypertensiveAdherence','Tomou o anti-hipertensivo antes da aferição?',MEDICATION_ADHERENCE)+selectClinical('controlledMedication','Faz uso de medicamento controlado?',MEDICATION_USE)+selectClinical('anxietyMedication','Faz uso de medicamento para ansiedade?',MEDICATION_USE)+selectClinical('depressionMedication','Faz uso de medicamento para depressão?',MEDICATION_USE):
  field('glucose','Glicemia capilar (mg/dL)','',true,'number')+'<div class="field"><label for="glucose-context">Condição da aferição</label><select name="context" id="glucose-context">'+GLUCOSE_CONTEXTS.map(c=>'<option>'+E(c)+'</option>').join('')+'</select></div>'+field('minutesAfterMeal','Minutos após refeição (opcional)','',false,'number'))+
- clinicalField('notes','Sintomas e observações (opcional)','')+'</div><div class="form-actions"><button class="btn primary" type="submit">Registrar aferição</button></div></form>'+
+ selectClinical('medicationUse',type==='pressure'?'Faz uso de outras medicações?':'Faz uso de medicação para controle da glicemia?',MEDICATION_USE)+(type==='glucose'?selectClinical('glucoseMedicationAdherence','Tomou a medicação antes da aferição?',MEDICATION_ADHERENCE):'')+monitoringMedicationFields()+clinicalField('notes','Sintomas e observações (opcional)','')+'</div><div class="form-actions"><button class="btn primary" type="submit">Registrar aferição</button></div></form>'+
  (last&&measurementAlert(type,last)?'<div role="alert" class="notice warn">'+E(measurementAlert(type,last))+'</div>':'')+
  '<p class="muted small">Alertas não substituem avaliação clínica, inclusive em crianças e gestantes. <a target="_blank" rel="noopener" href="'+E(config.source)+'">Protocolo de referência do Ministério da Saúde</a>.</p></div>'+
  '<div class="panel"><h3>Histórico de aferições</h3>'+(rows.length?'<p><strong>'+E(monitorStats(type,rows))+'</strong></p>'+monitoringChart(type,rows)+'<div class="monitoring-overflow">'+monitoringTable(type,rows)+'</div>':empty('Nenhuma aferição','Registre uma medida ou imprima uma ficha em branco.'))+
@@ -865,7 +936,7 @@ function monitoringPaper(type,m,p){
  const display=rows.length?rows:type==='pressure'?Array.from({length:21},(_,i)=>({blankPeriod:'Dia '+(Math.floor(i/3)+1)+' ___/___ · '+PRESSURE_PERIODS[i%3]})):Array.from({length:14},()=>null);
  return '<div class="print-section"><span class="print-label">Paciente:</span> '+E(p?.name||'___________________________________')+'</div>'+
  '<p>'+E(config.note)+'</p>'+(rows.length?'<p>'+E(monitorStats(type,rows))+'</p>':'<p>Período: ____/____/____ a ____/____/____</p>')+
- (rows.length?monitoringChart(type,rows):type==='pressure'?'<p>Anti-hipertensivo: tomou / não tomou / não se aplica / não informado. Uso de medicamentos: controlado, ansiedade e depressão (S/N/NI).</p>':'')+(rows.length?Array.from({length:Math.ceil(display.length/8)},(_,i)=>monitoringTable(type,display.slice(i*8,i*8+8))).join(''):type==='pressure'?monitoringTable(type,display.slice(0,12))+monitoringTable(type,display.slice(12)):monitoringTable(type,display))+'<p>Orientações e conduta: _________________________________________________________</p><p>Fonte: Ministério da Saúde — '+E(config.title)+'. Conferir valores e contexto com o profissional.</p>';
+ (rows.length?monitoringChart(type,rows):type==='pressure'?'<p>Anti-hipertensivo: tomou / não tomou / não se aplica / não informado. Uso de medicamentos: controlado, ansiedade, depressão e outros (S/N/NI). Registre nomes e concentrações nas observações.</p>':'')+(rows.length?Array.from({length:Math.ceil(display.length/8)},(_,i)=>monitoringTable(type,display.slice(i*8,i*8+8))).join(''):type==='pressure'?monitoringTable(type,display.slice(0,12))+monitoringTable(type,display.slice(12)):monitoringTable(type,display))+'<p>Orientações e conduta: _________________________________________________________</p><p>Fonte: Ministério da Saúde — '+E(config.title)+'. Conferir valores e contexto com o profissional.</p>';
 }
 function previewMonitoring(type,blank){
  if(ui.printProfile==='autonomo'&&!data.settings.professionalAddress){toast('Preencha o endereço profissional autônomo nas configurações para emitir nesse perfil.');return;}
@@ -1713,7 +1784,7 @@ if(b.dataset.scienceSync){void requestAnvisaSynchronization();return;}
 if(b.dataset.scienceCheck){void checkScientificServices(b.dataset.scienceCheck);return;}if(b.dataset.page){const dest=b.dataset.page;if(dest==='orientation'&&visit()?.kind!=='industrial')startVisit(null,'orientation');else if(dest==='editor'&&(!visit()||visit().kind==='industrial')){const source=visit();const linked=createVisit(source?.patientId||null,'magistral');if(source){linked.assessment=normalizeClinicalAssessment(source.assessment);linked.chat=JSON.parse(JSON.stringify(source.chat||[]));linked.sourceVisitId=source.id;persist();}setPage('editor');}else {if(dest==='pressure'||dest==='glucose'){ui.mapId=null;ui.mapPatientId=null;}setPage(dest);}return;}if(b.dataset.patientRegistration){const p=patient();if(!p||p.id!==b.dataset.patientRegistration)return;preview('clinical',{patientId:p.id,date:yyyyMmDd(),assessment:{},registrationOnly:true});return;}
 if(b.dataset.patientDoc){const p=patient(),v=data.visits.find(x=>x.id===b.dataset.visitId&&x.patientId===p?.id&&p.id===b.dataset.patientId);if(!v)return;useVisit(v);if(b.dataset.patientDoc==='labs'){setPage('conversation');const el=document.querySelector('.exam-section');if(el){el.open=true;el.scrollIntoView({block:'start'});}return;}preview(b.dataset.patientDoc,v);return;}
 if(b.dataset.selectPatient){ui.patientId=b.dataset.selectPatient;ui.visitId=null;ui.serviceVisitId=null;render();return;}if(b.dataset.reviewVisit){const v=data.visits.find(x=>x.id===b.dataset.reviewVisit);if(v){useVisit(v);setPage('conversation');}return;}if(b.dataset.openVisit){const v=data.visits.find(x=>x.id===b.dataset.openVisit);if(v){useVisit(v);setPage(v.kind==='industrial'?'orientation':'editor');}return;}if(b.dataset.printVisit){const v=data.visits.find(x=>x.id===b.dataset.printVisit);if(v){useVisit(v);preview('prescription',v);}return;}if(b.dataset.doc==='labs'){if(!visit()){toast('Selecione primeiro um atendimento.');return;}ui.doc='labs';render();document.getElementById('lab-exam-form')?.scrollIntoView({block:'center'});return;}if(b.dataset.doc){preview(b.dataset.doc);return;}if(b.dataset.removeIngredient){const v=visit();if(!v)return;v.ingredients=v.ingredients.filter(i=>i.id!==b.dataset.removeIngredient);if(v.aiDraftImportedAt)v.aiDraftPendingReview=true;persist();render();return;}if(b.dataset.complete){const v=data.visits.find(x=>x.id===b.dataset.complete);if(v){v.status=v.status==='finalizado'||v.status==='rascunho'?'em acompanhamento':'finalizado';persist();render();}return;}
-const a=b.dataset.action;if(a==='delete-patient'){deleteSelectedPatient();return;}if(a==='new-visit'){startVisit(ui.page==='patients'?ui.patientId:null);return;}if(a==='new-formula'){startVisit(null,'editor');return;}if(a==='new-orientation'){startVisit(null,'orientation');return;}if(a==='orientation-from-visit'){const source=visit();if(!source)return;if(source.kind==='industrial'){setPage('orientation');return;}let linked=data.visits.find(v=>v.kind==='industrial'&&v.sourceVisitId===source.id);if(!linked){linked=createVisit(source.patientId,'industrial');linked.sourceVisitId=source.id;linked.assessment=normalizeClinicalAssessment(source.assessment);linked.chat=JSON.parse(JSON.stringify(source.chat||[]));persist();}useVisit(linked);setPage('orientation');return;}if(a==='new-map'){newMonitoringCase(ui.page);return;}if(a==='print-map'){previewMonitoring(ui.page,false);return;}if(a==='print-blank-map'){previewMonitoring(ui.page,true);return;}if(a==='clear-patient'){ui.patientId=null;render();}if(a==='add-ingredient'){const v=visit();if(v){v.ingredients.push({id:uid('ing'),name:'',dose:'',unit:'mg',role:'',target:'',evidence:''});if(v.aiDraftImportedAt)v.aiDraftPendingReview=true;persist();render();}}if(a==='confirm-ai-review'){const v=visit();if(!v?.aiDraftPendingReview)return;if(!v.ingredients.length||!v.quantity||!v.posology){toast('Complete composição, quantidade e posologia antes de confirmar.');return;}if(!confirm('Confirma ter revisado clinicamente doses, interações, contraindicações, formulação e orientações? Isso não constitui assinatura digital.'))return;v.aiDraftPendingReview=false;v.aiDraftReviewedAt=new Date().toISOString();persist();render();toast('Revisão registrada. Documentos ainda exigem assinatura profissional.');return;}if(a==='save-protocol'){const v=visit();if(v){v.protocol=document.getElementById('protocol-text')?.value||'';persist();toast('Protocolo educativo salvo.');}}if(a==='test-sound'){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error();const c=new AC(),o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.10,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.25);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.25);o.onended=()=>c.close();toast('Som de demonstração reproduzido.');}catch(e){toast('Som indisponível neste navegador.');}}if(a==='remove-photo'){delete data.settings.photoData;persist();render();toast('Foto removida.');}if(a==='clear-demo'){if(confirm('Apagar os dados locais desta demonstração?')){if(!clinicalCloudMode)localStorage.removeItem(STORAGE_KEY);Object.assign(data,initialState());if(clinicalCloudMode)persist('delete');ui.patientId=null;ui.visitId=null;setPage('home');toast(clinicalCloudMode?'Exclusão solicitada ao banco seguro. Confirme a sincronização.':'Demonstração limpa.');}}}
+const a=b.dataset.action;if(a==='use-medication-ocr'){confirmMedicationOCR(b.closest('form'));return;}if(a==='delete-patient'){deleteSelectedPatient();return;}if(a==='new-visit'){startVisit(ui.page==='patients'?ui.patientId:null);return;}if(a==='new-formula'){startVisit(null,'editor');return;}if(a==='new-orientation'){startVisit(null,'orientation');return;}if(a==='orientation-from-visit'){const source=visit();if(!source)return;if(source.kind==='industrial'){setPage('orientation');return;}let linked=data.visits.find(v=>v.kind==='industrial'&&v.sourceVisitId===source.id);if(!linked){linked=createVisit(source.patientId,'industrial');linked.sourceVisitId=source.id;linked.assessment=normalizeClinicalAssessment(source.assessment);linked.chat=JSON.parse(JSON.stringify(source.chat||[]));persist();}useVisit(linked);setPage('orientation');return;}if(a==='new-map'){newMonitoringCase(ui.page);return;}if(a==='print-map'){previewMonitoring(ui.page,false);return;}if(a==='print-blank-map'){previewMonitoring(ui.page,true);return;}if(a==='clear-patient'){ui.patientId=null;render();}if(a==='add-ingredient'){const v=visit();if(v){v.ingredients.push({id:uid('ing'),name:'',dose:'',unit:'mg',role:'',target:'',evidence:''});if(v.aiDraftImportedAt)v.aiDraftPendingReview=true;persist();render();}}if(a==='confirm-ai-review'){const v=visit();if(!v?.aiDraftPendingReview)return;if(!v.ingredients.length||!v.quantity||!v.posology){toast('Complete composição, quantidade e posologia antes de confirmar.');return;}if(!confirm('Confirma ter revisado clinicamente doses, interações, contraindicações, formulação e orientações? Isso não constitui assinatura digital.'))return;v.aiDraftPendingReview=false;v.aiDraftReviewedAt=new Date().toISOString();persist();render();toast('Revisão registrada. Documentos ainda exigem assinatura profissional.');return;}if(a==='save-protocol'){const v=visit();if(v){v.protocol=document.getElementById('protocol-text')?.value||'';persist();toast('Protocolo educativo salvo.');}}if(a==='test-sound'){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error();const c=new AC(),o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.10,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.25);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.25);o.onended=()=>c.close();toast('Som de demonstração reproduzido.');}catch(e){toast('Som indisponível neste navegador.');}}if(a==='remove-photo'){delete data.settings.photoData;persist();render();toast('Foto removida.');}if(a==='clear-demo'){if(confirm('Apagar os dados locais desta demonstração?')){if(!clinicalCloudMode)localStorage.removeItem(STORAGE_KEY);Object.assign(data,initialState());if(clinicalCloudMode)persist('delete');ui.patientId=null;ui.visitId=null;setPage('home');toast(clinicalCloudMode?'Exclusão solicitada ao banco seguro. Confirme a sincronização.':'Demonstração limpa.');}}}
 async function submitScientificManifest(form){
  if(!aiSession.indexReady){toast('Biblioteca científica ainda não está conectada.');return}
  const file=form.elements.namedItem('manifestFile')?.files?.[0];
@@ -1861,6 +1932,10 @@ function handleSubmit(event){
   }else if(f.id==='formula-form')saveFormula(f);
 }
 function handleChange(e){const control=e.target;
+if(control.closest?.('#monitoring-form')){
+ if(control.matches('[data-medication-photo]')){const file=control.files?.[0];if(file)void recognizeMedicationPhoto(control.closest('form'),file);control.value='';return;}
+ updateMonitoringMedicationFields(control.closest('form'));return;
+}
 if(control.hasAttribute('data-anvisa-parts')){
  const files=Array.from(control.files||[]);if(files.length)void uploadAnvisaParts(files);
  return;
