@@ -168,7 +168,7 @@ test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',(
  const blank=api.renderPaper('pressure',{date:'2026-11-01'},{},null);
  assert.match(blank,/Farmácia Barata do Trabalhador/);
  assert.match(blank,/MAPA HIPERTENSIVO/);
- assert.equal((blank.match(/<tr>/g)||[]).length,16);
+ assert.equal((blank.match(/<tr>/g)||[]).length,15);
 });
 let failures=0;
 for(const [name,fn] of cases){

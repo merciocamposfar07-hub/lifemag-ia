@@ -878,4 +878,4 @@ body{color:#122e49}
 .measurement-chart figcaption,.measurement-chart p{font-size:15px;color:#173650;}
 .notice.warn{border:2px solid #b45309;background:#fff7ed;color:#7c2d12;font-weight:600;}
 .print-page .measurement-table{font-size:11px;}
-.print-page .measurement-table th,.print-page .measurement-table td{padding:6px;min-width:0;height:20px;}
+.print-page .measurement-table th,.print-page .measurement-table td{padding:3px 5px;min-width:0;height:15px;font-size:11px;line-height:1.15;}
