@@ -395,3 +395,11 @@ await check('adesão e uso de medicamentos são opcionais e persistem com valida
  r.antihypertensiveAdherence='inválido';assert.equal((await db.save({revision:1,state:st})).status,422);
  r.antihypertensiveAdherence='Tomou';r.anxietyMedication='inválido';assert.equal((await db.save({revision:1,state:st})).status,422);
 });
+await check('seleção de exames opcional persiste e rejeita contexto inválido',async()=>{
+ const db=makeStore(),st=example();
+ st.visits[0].labExamRequest={exams:['Creatinina'],context:{purpose:'Acompanhamento farmacoterapêutico',indication:'Hipertensão em acompanhamento',gestation:'Não informado'}};
+ assert.equal((await db.save({revision:0,state:st})).ok,true);
+ assert.deepEqual((await db.read()).state.visits[0].labExamRequest,st.visits[0].labExamRequest);
+ st.visits[0].labExamRequest.context.indication='inválida';
+ assert.equal((await db.save({revision:1,state:st})).status,422);
+});

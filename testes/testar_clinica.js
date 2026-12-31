@@ -35,7 +35,7 @@ const ctx={
   console,
   confirm:()=>false,
 };
-const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap });',ctx);
+const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap,pressurePeriod,examPatientProfile,examSuggestions,examSelection,patientDocumentPanel,saveExamSelection });',ctx);
 const cases=[];
 function test(name,fn){cases.push([name,fn])}
 function formSubmit(id,values){api.handleSubmit({target:{id,values,matches:()=>true},preventDefault(){}})}
@@ -177,7 +177,31 @@ test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',(
  const blank=api.renderPaper('pressure',{date:'2026-11-01'},{},null);
  assert.match(blank,/Farmácia Barata do Trabalhador/);
  assert.match(blank,/MAPA HIPERTENSIVO/);
- assert.equal((blank.match(/<tr>/g)||[]).length,15);
+ assert.equal((blank.match(/<tr>/g)||[]).length,23);assert.match(blank,/Manhã/);assert.match(blank,/Tarde/);assert.match(blank,/Noite \/ madrugada/);assert.match(blank,/Assinatura do farmacêutico/);
+});
+test('três períodos de pressão, inclusive madrugada, sem limitar aferições',()=>{
+ assert.equal(api.pressurePeriod('06:00'),'Manhã');assert.equal(api.pressurePeriod('12:00'),'Tarde');assert.equal(api.pressurePeriod('23:00'),'Noite / madrugada');assert.equal(api.pressurePeriod('03:00'),'Noite / madrugada');
+});
+test('perfil etário pelo nascimento e gestação explícita; não há painel por idade',()=>{
+ const date='2026-12-30';
+ for(const [dob,life] of [['2026-12-20','Recém-nascido'],['2026-05-01','Bebê / lactente'],['2020-01-01','Criança'],['2011-01-01','Adolescente'],['1985-01-01','Adulto'],['1950-01-01','Idoso']]) assert.equal(api.examPatientProfile({dob},date).life,life);
+ const v={date,assessment:{symptoms:'Sem diabetes'},labExamRequest:{context:{purpose:'Consulta pontual'}}};
+ const newborn=api.examSuggestions(v,{dob:'2026-12-20'});assert.equal(newborn.eligible,false);assert.equal(newborn.priority.length,0);
+ const adult=api.examSuggestions(v,{dob:'1985-01-01',sex:'Feminino'});assert.equal(adult.priority.length,0);
+ v.labExamRequest.context={purpose:'Acompanhamento farmacoterapêutico',indication:'Diabetes tipo 2 em acompanhamento',gestation:'Não gestante'};
+ const d=api.examSuggestions(v,{dob:'1985-01-01',sex:'Feminino'});assert.ok(d.priority.includes('Hemoglobina glicada (HbA1c)'));assert.equal(d.eligible,true);
+ v.labExamRequest.context.gestation='Gestação — 2º trimestre';const g=api.examSuggestions(v,{dob:'1985-01-01',sex:'Feminino'});assert.equal(g.eligible,false);assert.ok(g.priority.includes('Teste oral de tolerância à glicose (75 g)'));
+});
+test('seleção manual permite desmarcar todos e não bloqueia avaliação',()=>{
+ const v={date:'2026-12-30',patientId:null,assessment:{}};
+ const values={examPanel:'1',examPurpose:'Consulta pontual',examIndication:'Não informado',examGestation:'Não informado',exam:'Ferritina'};
+ assert.equal(api.saveExamSelection(v,{values},'save-exams'),true);assert.equal(v.labExamRequest.exams[0],'Ferritina');
+ delete values.exam;api.saveExamSelection(v,{values},'save-exams');assert.equal(v.labExamRequest.exams.length,0);
+});
+test('documentos por paciente nunca incluem visita de outro cadastro e mantêm assinatura',()=>{
+ const p=api.data.patients[0];assert.ok(p);const panel=api.patientDocumentPanel(p);
+ assert.match(panel,/Ficha de cadastro/);assert.match(panel,/Documentos do paciente/);
+ const paper=api.renderPaper('clinical',{date:'2026-12-30',registrationOnly:true,assessment:{}},p);assert.match(paper,/FICHA DE CADASTRO/);assert.match(paper,/Assinatura do farmacêutico/);assert.doesNotMatch(paper,/Data do atendimento/);
 });
 let failures=0;
 for(const [name,fn] of cases){

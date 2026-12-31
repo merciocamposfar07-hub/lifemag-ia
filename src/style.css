@@ -884,3 +884,22 @@ body{color:#122e49}
 .print-page .measurement-chart{margin:3px 0 7px;padding:4px;break-inside:avoid;}
 .print-page .measurement-chart img{width:100%;max-width:370px;height:auto;margin:0 auto;}
 .print-page .measurement-chart figcaption,.print-page .measurement-chart p{font-size:10px;line-height:1.2;margin:3px 0;}
+
+/* Anamnese, documentos por paciente e períodos de pressão. */
+.exam-section{margin:14px 0;max-width:100%;min-width:0;border:1px solid #a8bdc9;border-radius:12px;padding:12px;overflow-wrap:anywhere}
+.exam-section summary{font-size:17px;font-weight:700;cursor:pointer;line-height:1.4}
+.exam-section fieldset{min-width:0;max-width:100%;margin:12px 0;padding:10px;border:1px solid #b5c9d4;border-radius:8px;overflow-wrap:anywhere}
+.exam-section legend{max-width:100%;font-weight:700;white-space:normal;padding:0 5px}
+.exam-priority{background:#eff8f3;border-color:#55956c!important}
+.exam-profile{background:#eaf3f9;border-radius:8px;color:#183750;padding:10px}
+.exam-guidance p{margin:7px 0;color:#183750;font-size:14px;line-height:1.45}
+.exam-section .lab-exam-options label{min-width:0;overflow-wrap:anywhere;align-items:flex-start;padding:5px 0}
+.exam-section .lab-exam-options label span{min-width:0;flex:1}
+.exam-section .form-actions,.patient-documents .form-actions{flex-wrap:wrap}
+.exam-section .btn,.patient-documents .btn{white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.patient-documents{border:1px solid #b4cbd6;border-radius:12px;padding:12px;margin:15px 0;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.patient-doc-grid,.pressure-periods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,151px),1fr));gap:10px;margin:12px 0;min-width:0}
+.pressure-periods>div{border:1px solid #aec6d4;border-radius:9px;padding:10px;min-width:0;display:flex;flex-direction:column;gap:4px;background:#f0f7fb}
+.pressure-periods span{color:#39576d;font-size:14px}
+.print-sign-label{font-size:10px;color:#334155}
+@media(max-width:480px){.exam-section,.patient-documents{padding:9px}.pressure-periods{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.pressure-periods>div{padding:6px;overflow-wrap:anywhere}.pressure-periods strong{font-size:13px}.pressure-periods span{font-size:12px}}

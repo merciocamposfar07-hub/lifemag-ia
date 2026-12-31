@@ -35,6 +35,14 @@ const validState=s=>{
     !Array.isArray(v.chat)||v.chat.length>400||
     !Array.isArray(v.revisions)||v.revisions.length>120||
     (v.assessment!==undefined&&!normalizeObject(v.assessment)))return false;
+  if(v.labExamRequest?.context!==undefined){
+   const q=v.labExamRequest,c=q.context;
+   if(!normalizeObject(q)||!normalizeObject(c)||!Array.isArray(q.exams)||q.exams.length>100||
+      q.exams.some(x=>typeof x!=='string'||x.length>180)||
+      !['Não informado','Acompanhamento farmacoterapêutico','Consulta pontual'].includes(c.purpose)||
+      !['Não informado','Hipertensão em acompanhamento','Diabetes tipo 2 em acompanhamento','Anemia / deficiência de ferro em avaliação','Monitoramento de função renal e eletrólitos','Tratamento de dislipidemia'].includes(c.indication)||
+      !['Não informado','Não se aplica','Não gestante','Gestação — trimestre desconhecido','Gestação — 1º trimestre','Gestação — 2º trimestre','Gestação — 3º trimestre'].includes(c.gestation))return false;
+  }
   visitIds.add(v.id);
  }
  if(s.monitoringCases!==undefined){
