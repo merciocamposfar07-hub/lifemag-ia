@@ -207,6 +207,12 @@ test('anamnese contém uma única seção de exames sem formulário redundante',
  api.startVisit(api.data.patients[0].id);
  const html=api.conversation();assert.equal((html.match(/Solicitação de exames \(opcional\)/g)||[]).length,1);assert.doesNotMatch(html,/id="lab-exam-form"/);
 });
+test('atalho do cadastro para exames usa atendimento correto e recebe clique delegado',()=>{
+ const p=api.data.patients[0],v=api.data.visits.find(x=>x.patientId===p.id);assert.ok(v);
+ api.ui.patientId=p.id;api.ui.visitId=null;
+ api.handleClick({target:{closest:selector=>{assert.match(selector,/data-patient-doc/);assert.match(selector,/data-patient-registration/);return {dataset:{patientDoc:'labs',patientId:p.id,visitId:v.id}}}}});
+ assert.equal(api.ui.page,'conversation');assert.equal(api.ui.visitId,v.id);
+});
 let failures=0;
 for(const [name,fn] of cases){
   try{fn();console.log('PASSOU:',name)}catch(e){failures++;console.error('FALHOU:',name,e.message)}
