@@ -127,6 +127,19 @@ async function main(){
     for(const word of ['POSOLOGIA','REFEIÇÕES','HORÁRIOS','DURAÇÃO','REAVALIAÇÃO','NÃO É RECEITUÁRIO'])
       assert.ok(text.includes(word),word);
   });
+  await check('opção industrializada validada como estudo, não receita, e marca não verificada omitida',async()=>{
+    const raw=basic();raw.ingredients=[];raw.industrial_options=[{name:'Riboflavina',commercial_reference:'Marca inventada',presentation:'Comprimido',dose_value:'400',dose_unit:'mg',posology:'Conferir',meal_relation:'Conferir',daily_schedule:'Conferir',duration:'Conferir',quantity:'Conferir',rationale:'Investigada',safety:'Conferir',references:['1']}];
+    const d=normalizeDraft(raw,evidence);
+    assert.equal(d.industrial_options.length,1);
+    assert.equal(d.industrial_options[0].commercial_reference,'');
+    assert.equal(d.canIssuePrescription,false);
+    assert.match(draftAsText(d),/ALTERNATIVAS INDUSTRIALIZADAS/);
+    raw.industrial_options[0].dose_value='999';
+    assert.equal(normalizeDraft(raw,evidence).industrial_options.length,0);
+    raw.industrial_options[0].dose_value='400';
+    raw.red_flags=['Sinal de alerta relatado'];
+    assert.equal(normalizeDraft(raw,evidence).industrial_options.length,0);
+  });
   console.log('Testes de proposta magistral:',passed,'passaram; falhas:',fail);
 }
 main().catch(err=>{console.error(err);process.exitCode=1});

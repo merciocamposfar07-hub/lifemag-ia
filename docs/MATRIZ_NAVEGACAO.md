@@ -1,15 +1,10 @@
-# Matriz de navegação
-| Área | Acesso | Objetivo |
-|---|---|---|
-| Nova formulação | Cartão Home | Criar atendimento e abrir Conversa Inteligente |
-| Pacientes | Cartão Home | Cadastro e histórico |
-| Minhas fórmulas | Cartão Home | Lista e versões |
-| Receituário | Cartão Home | Emissão demonstrativa |
-| Acompanhar | Barra inferior | Alertas, retornos, evolução |
-| IA | Barra inferior (centro) | Abrir Conversa Inteligente; modelo de IA ainda não integrado |
-| Simulador | Editor Studio Magistral / menu lateral desktop | Comparação de versões |
-| Ciência | Barra inferior | Fontes e futuras atualizações |
-| Documentos | Barra inferior | Ficha, declarações e protocolo |
-Barra inferior móvel: **Início → Acompanhar → IA → Ciência → Documentos**. O botão IA tem destaque visual e acesso à Conversa Inteligente, mas não executa modelo de linguagem sem backend e integração autenticada.
-
-Não criar segunda rota com botão diferente para a mesma função na Home.
+# ClinFormulas — fluxo não bloqueante e acompanhamento (v0.8.0)
+- Pacientes: cadastro com nome identificador e contato opcional; abrir avaliação, editar ou consultar histórico. O cadastro não cria atendimentos automaticamente.
+- Nova formulação: abre diretamente o Studio Magistral como rascunho independente, sem exigir seleção de paciente, anamnese, duração ou chamada de IA. Vínculo posterior por seletor.
+- IA / avaliação: sintomas e queixas em campo destacado; detalhes clínicos opcionais, salvamento sem análise e comando de análise do texto anonimizado na mesma área. Somente mediante revisão de privacidade; não enviar campos de identificação. Resultado de IA não é decisão/autorização de prescrição.
+- Orientação farmacêutica: rascunho de tratamento industrializado ou não farmacológico, sem obrigar fórmula magistral. A partir da avaliação, pode abrir orientação separada ligada ao atendimento e aproveitar o contexto; as propostas da IA não são importadas como receitas.
+- Documentos: modelos e arte existentes; seleção do perfil Farmácia ou Autônomo, endereços editáveis. Documentos individuais exigem vínculo e conferência; modelos de mapas em branco independem de cadastro.
+- Mapas: aferições seriadas de pressão sistólica/diastólica e pulso, e glicemia capilar contextualizada com horário e relação às refeições. Registro rápido, histórico por mapa e paciente opcional, gráfico, média descritiva e ficha em branco ou preenchida. Não diagnosticar nem confundir com MAPA de 24h, MRPA protocolizada ou teste laboratorial; alertas não bloqueiam registro, são apoio à avaliação.
+- Prontuário: schema 1 preservado, campos opcionais aditivos, vínculo nulo explícito para rascunho; referências inexistentes rejeitadas. Não houve migração destrutiva, troca de PIN ou mudança de chave de armazenamento.
+- Fontes: [Ministério da Saúde — MAPA e MRPA](https://linhasdecuidado.saude.gov.br/portal/hipertensao-arterial-sistemica-%28HAS%29-no-adulto/definicao-hipertensao-arterial-sistemica-has-no-adulto/medicao-da-pa-fora-do-consultorio), [PCDT hipertensão](https://www.gov.br/conitec/pt-br/midias/protocolos/2026/pcdt-resumido/pcdt-resumido-da-hipertensao-arterial-sistemica), [PCDT diabetes tipo 2](https://www.gov.br/conitec/pt-br/midias/protocolos/2026/pcdt-diabete-melito-tipo-2), [SBD — Orientações sobre glicemia capilar](https://diabetes.org.br/wp-content/uploads/2023/09/Orientacoes_Glicemia_SBD.pdf), [Anvisa — LMIP](https://www.gov.br/anvisa/pt-br/setorregulado/regularizacao/medicamentos/medicamentos-isentos-de-prescricao/lista-de-medicamentos-isentos-de-prescricao-lmip), [Bulário](https://consultas.anvisa.gov.br/#/bulario/).
+- Testes automáticos são técnicos com dados fictícios; não equivalem a validação clínica, legal ou homologação em dispositivo real.

@@ -29,13 +29,38 @@ const validState=s=>{
   ids.add(p.id);
  }
  for(const v of s.visits){
-  if(!normalizeObject(v)||!safeId(v.id)||!safeId(v.patientId)||
-    !ids.has(v.patientId)||visitIds.has(v.id)||
+  if(!normalizeObject(v)||!safeId(v.id)||
+    (v.patientId!==null&&(!safeId(v.patientId)||!ids.has(v.patientId)))||visitIds.has(v.id)||
     !Array.isArray(v.ingredients)||v.ingredients.length>60||
     !Array.isArray(v.chat)||v.chat.length>400||
     !Array.isArray(v.revisions)||v.revisions.length>120||
     (v.assessment!==undefined&&!normalizeObject(v.assessment)))return false;
   visitIds.add(v.id);
+ }
+ if(s.monitoringCases!==undefined){
+  if(!Array.isArray(s.monitoringCases)||s.monitoringCases.length>2000)return false;
+  const caseIds=new Set(),recordIds=new Set();
+  const num=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+  for(const c of s.monitoringCases){
+   if(!normalizeObject(c)||!safeId(c.id)||caseIds.has(c.id)||!['pressure','glucose'].includes(c.type)||
+      (c.patientId!==null&&(!safeId(c.patientId)||!ids.has(c.patientId)))||
+      typeof c.createdAt!=='string'||!Number.isFinite(Date.parse(c.createdAt))||
+      !Array.isArray(c.records)||c.records.length>2000)return false;
+   caseIds.add(c.id);
+   for(const r of c.records){
+    if(!normalizeObject(r)||!safeId(r.id)||recordIds.has(r.id)||
+       typeof r.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||
+       !Number.isFinite(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date||
+       typeof r.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)||
+       typeof r.notes!=='string'||r.notes.length>500)return false;
+    if(c.type==='pressure'){
+      if(!num(r.systolic,1,350)||!num(r.diastolic,1,250)||r.systolic<=r.diastolic||
+         (r.pulse!==null&&!num(r.pulse,1,300)))return false;
+    }else if(!num(r.glucose,1,1000)||!['Não informado','Jejum','Antes de refeição','Após refeição','Casual','Ao deitar','Madrugada'].includes(r.context)||
+      (r.minutesAfterMeal!==null&&(!num(r.minutesAfterMeal,1,1440)||r.context!=='Após refeição')))return false;
+    recordIds.add(r.id);
+   }
+  }
  }
  for(const d of s.anonymousDrafts){
   if(!normalizeObject(d)||!safeId(d.id))return false;

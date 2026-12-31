@@ -9,6 +9,13 @@ export const FORMULA_SCHEMA={
    dose_unit:{type:'string'},role:{type:'string',enum:['MOTOR','COADJUVANTE','OPCIONAL']},
    rationale:{type:'string'},references:{type:'array',items:{type:'string'}}
   },required:['name','chemical_form','dose_value','dose_unit','role','rationale','references']}},
+  industrial_options:{type:'array',items:{type:'object',properties:{
+   name:{type:'string'},commercial_reference:{type:'string'},commercial_similar:{type:'string'},
+   presentation:{type:'string'},dose_value:{type:'string'},dose_unit:{type:'string'},
+   posology:{type:'string'},meal_relation:{type:'string'},daily_schedule:{type:'string'},
+   duration:{type:'string'},quantity:{type:'string'},rationale:{type:'string'},
+   safety:{type:'string'},references:{type:'array',items:{type:'string'}}
+  },required:['name','presentation','dose_value','dose_unit','posology','meal_relation','daily_schedule','duration','quantity','rationale','safety','references']}},
   posology:{type:'string'},meal_relation:{type:'string'},daily_schedule:{type:'string'},
   initial_duration_days:{type:'integer'},reassessment_days:{type:'integer'},
   extension_criteria:{type:'string'},
@@ -123,6 +130,17 @@ export function normalizeDraft(raw,sources=[],question=''){
    rationale:plain(x?.rationale),references:refs};
   return {...item,dose_supported:doseSupported(item,sources)};
  }).filter(x=>x.name&&x.references.length);
+ // Opções industrializadas nunca entram automaticamente em composição ou receita.
+ // Uma menção numérica só é mostrada como dose estudada; registro, bula, classe e indicação ainda precisam de confirmação.
+ const options=(Array.isArray(raw.industrial_options)?raw.industrial_options:[]).slice(0,5).flatMap(x=>{
+  const references=list(x?.references,6).map(a=>a.replace(/[\[\]]/g,'')).filter(a=>ids.has(a));
+  const item={name:plain(x?.name),presentation:plain(x?.presentation),dose_value:plain(x?.dose_value),dose_unit:plain(x?.dose_unit),references};
+  if(!item.name||!references.length||!doseSupported(item,sources))return [];
+  const sourceText=sources.filter(z=>references.includes(String(z.id))&&!['official_overview','extracted_unreviewed','official_web_context'].includes(z.evidenceTier)).map(z=>String(z.title||'')+' '+String(z.abstract||'')).join(' ').toLowerCase();
+  const mentioned=value=>{const v=plain(value);return v.length>=4&&sourceText.includes(v.toLowerCase())?v:''};
+  return [{...item,commercial_reference:mentioned(x.commercial_reference),commercial_similar:mentioned(x.commercial_similar),
+   posology:plain(x.posology),meal_relation:plain(x.meal_relation),daily_schedule:plain(x.daily_schedule),duration:plain(x.duration),quantity:plain(x.quantity),rationale:plain(x.rationale),safety:plain(x.safety)}];
+ });
  const missing=list(raw.missing_information),redFlags=list(raw.red_flags);
  // O modelo não pode inventar sinal de alerta apenas porque uma causa exige
  // investigação. Para fadiga inespecífica, a urgência precisa estar descrita.
@@ -147,7 +165,7 @@ export function normalizeDraft(raw,sources=[],question=''){
  const positiveDays=x=>Number.isInteger(x)&&x>0&&x<=365?x:null;
  return {
   decision,objective:plain(raw.objective),formula_name:plain(raw.formula_name),quantity:plain(raw.quantity),
-  pharmaceutical_form:plain(raw.pharmaceutical_form),route:plain(raw.route),ingredients,
+  pharmaceutical_form:plain(raw.pharmaceutical_form),route:plain(raw.route),ingredients,industrial_options:decision==='red_flags'||decision==='insufficient_info'?[]:options,
   posology:plain(raw.posology),meal_relation:plain(raw.meal_relation),
   daily_schedule:plain(raw.daily_schedule),
   initial_duration_days:positiveDays(raw.initial_duration_days),
@@ -195,7 +213,7 @@ export function draftAsText(d){
   lines.push('Não é receituário nem diagnóstico médico.');
   return lines.join('\n');
  }
- const lines=[headline,d.formula_name||'Formulação em avaliação',
+ const lines=[d.industrial_options?.length&&!d.ingredients.length?'OPÇÕES INDUSTRIALIZADAS PARA REVISÃO — SEM FÓRMULA MAGISTRAL LIBERADA':headline,d.formula_name||'Formulação em avaliação',
   'Objetivo: '+(d.objective||'não definido'),
   'Forma farmacêutica: '+(d.pharmaceutical_form||'a definir')+
     ' | Via: '+(d.route||'a definir'),'COMPOSIÇÃO:'];
@@ -222,6 +240,17 @@ export function draftAsText(d){
  section('SINAIS DE ALERTA',d.red_flags);
  section('DOSES NÃO COMPROVADAS',d.dose_support_gaps);
  section('LIMITAÇÕES',d.limitations);
+ if(d.industrial_options?.length){
+  lines.push('ALTERNATIVAS INDUSTRIALIZADAS PARA REVISÃO — não são prescrição individualizada:');
+  for(const opt of d.industrial_options){
+   lines.push('• Princípio ativo: '+opt.name+' | Apresentação proposta: '+(opt.presentation||'confirmar no Bulário'));
+   lines.push('Dose mencionada na evidência: '+opt.dose_value+' '+opt.dose_unit+'; posologia proposta para conferência: '+(opt.posology||'não confirmada'));
+   lines.push('Horários: '+(opt.daily_schedule||'confirmar')+' | Refeições: '+(opt.meal_relation||'confirmar')+' | Duração: '+(opt.duration||'confirmar')+' | Quantidade: '+(opt.quantity||'confirmar'));
+   lines.push('Possível referência mencionada: '+(opt.commercial_reference||'não confirmada')+' | Possível similar mencionado: '+(opt.commercial_similar||'não confirmado')+' — conferir categoria e registro na Anvisa.');
+   lines.push('Justificativa: '+(opt.rationale||'revisar fontes')+' | Segurança: '+(opt.safety||'revisar contraindicações e interações')+' | Fontes: '+opt.references.map(r=>'['+r+']').join(', '));
+  }
+  lines.push('Não inferir autorização legal de prescrição nem intercambialidade a partir do texto da IA. Confirmar bula, classificação regulatória, indicação e limites profissionais.');
+ }
  lines.push('NÃO É RECEITUÁRIO. O farmacêutico deve verificar posologia, doses, interações, contraindicações e monitoramento.');
  return lines.join('\n');
 }

@@ -5,6 +5,7 @@ const initialState = () => ({
   schema: 1,
   patients: [],
   visits: [],
+  monitoringCases: [],
   // Apenas rascunhos ANÔNIMOS de formulações; sem cadastro ou exames reais.
   anonymousDrafts: [],
   researchMessages: [],
@@ -51,6 +52,7 @@ function deletePatientRecord(state,patientId){
   const count=(state.visits||[]).filter(v=>v.patientId===patientId).length;
   state.patients=state.patients.filter(p=>p.id!==patientId);
   state.visits=state.visits.filter(v=>v.patientId!==patientId);
+  state.monitoringCases=(state.monitoringCases||[]).filter(c=>c.patientId!==patientId);
   return {deleted:true,visitCount:count};
 }
 function createAnonymousFormulaDraft(state,source,label,references=[]){
