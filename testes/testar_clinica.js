@@ -203,6 +203,10 @@ test('documentos por paciente nunca incluem visita de outro cadastro e mantêm a
  assert.match(panel,/Ficha de cadastro/);assert.match(panel,/Documentos do paciente/);
  const paper=api.renderPaper('clinical',{date:'2026-12-30',registrationOnly:true,assessment:{}},p);assert.match(paper,/FICHA DE CADASTRO/);assert.match(paper,/Assinatura do farmacêutico/);assert.doesNotMatch(paper,/Data do atendimento/);
 });
+test('anamnese contém uma única seção de exames sem formulário redundante',()=>{
+ api.startVisit(api.data.patients[0].id);
+ const html=api.conversation();assert.equal((html.match(/Solicitação de exames \(opcional\)/g)||[]).length,1);assert.doesNotMatch(html,/id="lab-exam-form"/);
+});
 let failures=0;
 for(const [name,fn] of cases){
   try{fn();console.log('PASSOU:',name)}catch(e){failures++;console.error('FALHOU:',name,e.message)}
