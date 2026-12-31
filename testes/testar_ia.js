@@ -35,6 +35,38 @@ async function tests(){
   headers:{'content-type':'application/json',...headers},
   ...(body?{body:JSON.stringify(body)}:{})});
  const cases=[
+  ['Gemma visual usa foto isolada, exige sessão/origem, confirma formato e preserva limite',async()=>{
+    const {validMedicationImage,parseMedicationVision,GEMMA_VISION_MODEL}=await import('../worker/medication-vision.js');
+    const image='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAsICAoIBwsKCQoNDAsNERwSEQ8PESIZGhQcKSQrKigkJyctMkA3LTA9MCcnOEw5PUNFSElIKzZPVU5GVEBHSEX/2wBDAQwNDREPESESEiFFLicuRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUX/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1yiiigAooooAKKKKACiiigD//2Q==';
+    assert.equal(validMedicationImage(image),true);
+    assert.equal(validMedicationImage('data:image/jpeg;base64,aaaa'),false);
+    const path='/api/medications/recognize',headers={origin:URL_WORKER};
+    let calls=0,reservations=0,allowed=true,mode='success';
+    const answer={choices:[{finish_reason:'stop',message:{role:'assistant',content:'{"medications":[{"name":"LOSARTANA","strength":"50 mg"}]}'}}]};
+    const visualEnv={...env,SCIENCE_LIBRARY:{getByName:key=>{
+     assert.equal(key,'lifemag-main');return {reserveMedicationVision:async(day,limit)=>{assert.match(day,/^20\d{2}-\d{2}-\d{2}$/);assert.equal(limit,24);reservations++;return {ok:true,allowed};}};
+    }},AI:{run:async(model,payload,options)=>{
+     calls++;assert.equal(model,GEMMA_VISION_MODEL);assert.equal(payload.store,false);assert.equal(payload.max_completion_tokens,350);assert.equal(options.rejectIfBusy,true);
+     assert.equal(payload.messages[1].content[1].image_url.url,image);
+     assert.equal(payload.messages[1].content.length,2);assert.match(payload.messages[0].content,/Nunca deduza/);
+     if(mode==='quota')throw Object.assign(Error('quota'),{status:429});
+     if(mode==='invalid')return {choices:[{finish_reason:'length',message:{role:'assistant',content:'{}'}}]};
+     return answer;
+    }}};
+    assert.equal((await worker.fetch(request(path,{method:'POST',body:{image},headers}),visualEnv,{})).status,401);
+    assert.equal((await worker.fetch(request(path,{method:'POST',body:{image},headers:{origin:'https://invalid.example'}}),visualEnv,access)).status,403);
+    assert.equal((await worker.fetch(request(path,{method:'POST',body:{image,patient:'não enviar'},headers}),visualEnv,access)).status,400);
+    assert.equal((await worker.fetch(request(path,{method:'POST',body:{image:'https://invalid.example/image.jpg'},headers}),visualEnv,access)).status,400);
+    assert.equal(calls,0);assert.equal(reservations,0);
+    const realPath=await worker.fetch(request(path,{method:'POST',body:{image},headers}),visualEnv,access);
+    assert.equal(realPath.status,200);const result=await realPath.json();
+    assert.equal(result.text,'LOSARTANA — 50 mg');assert.equal(result.model,GEMMA_VISION_MODEL);assert.equal(result.requiresProfessionalReview,true);
+    assert.equal(parseMedicationVision({choices:[{finish_reason:'stop',message:{role:'assistant',content:'{"medications":[]}'}}]}),'');
+    assert.equal(parseMedicationVision({response:'{"medications":[{"name":"<script>","strength":""}]}'}),null);
+    allowed=false;assert.equal((await worker.fetch(request(path,{method:'POST',body:{image},headers}),visualEnv,access)).status,429);assert.equal(calls,1);
+    allowed=true;mode='quota';assert.equal((await worker.fetch(request(path,{method:'POST',body:{image},headers}),visualEnv,access)).status,429);
+    mode='invalid';assert.equal((await worker.fetch(request(path,{method:'POST',body:{image},headers}),visualEnv,access)).status,502);
+  }],
   ['retomada de sessão clínica exige Access e redireciona somente autenticados',async()=>{
     const unauthenticated=await worker.fetch(request('/api/clinical/login'),env,{});
     assert.equal(unauthenticated.status,401);

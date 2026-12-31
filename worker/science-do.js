@@ -103,7 +103,8 @@ export class LifeMagScientificStore extends DurableObject{
    'task_id TEXT PRIMARY KEY,status TEXT NOT NULL,'+
    'last_run_at TEXT NOT NULL,detail TEXT NOT NULL);'+
    'CREATE TABLE IF NOT EXISTS consensus_monthly_budget ('+
-   'month TEXT PRIMARY KEY,used INTEGER NOT NULL,updated_at TEXT NOT NULL);'
+   'month TEXT PRIMARY KEY,used INTEGER NOT NULL,updated_at TEXT NOT NULL);'+
+   'CREATE TABLE IF NOT EXISTS medication_vision_daily_budget (day TEXT PRIMARY KEY,used INTEGER NOT NULL);'
   );
   for(const [id,name,kind,url] of SEEDS){
    this.sql.exec('INSERT OR IGNORE INTO sources(id,name,kind,url,status) VALUES(?,?,?,?,?)',
@@ -269,6 +270,18 @@ export class LifeMagScientificStore extends DurableObject{
    str(entry.documentId,80),entry.status,str(entry.checkedAt,40),
    Number(entry.sections),str(entry.message,220));
   return {ok:true};
+ }
+ async reserveMedicationVision(day,limit=24){
+  if(!/^20\d{2}-\d{2}-\d{2}$/.test(String(day))||!Number.isInteger(limit)||limit<1||limit>24)return {ok:false};
+  let used=0,allowed=false;
+  this.ctx.storage.transactionSync(()=>{
+   used=Number(this.sql.exec('SELECT used FROM medication_vision_daily_budget WHERE day=?',day).toArray()[0]?.used)||0;
+   if(used>=limit)return;
+   this.sql.exec('INSERT INTO medication_vision_daily_budget(day,used) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET used=excluded.used',day,used+1);
+   used++;allowed=true;
+   this.sql.exec('DELETE FROM medication_vision_daily_budget WHERE day<?',day.slice(0,7)+'-01');
+  });
+  return {ok:true,allowed,used,limit};
  }
  async reserveConsensusSearch(month,monthlyLimit=20){
   if(!/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(String(month))||

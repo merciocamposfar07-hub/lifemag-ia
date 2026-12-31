@@ -81,6 +81,13 @@ await check('Consensus respeita limite mensal de chamadas',async()=>{
  assert.equal((await store.reserveConsensusSearch(month,2)).allowed,false);
  assert.equal((await store.reserveConsensusSearch('2026-12',2)).allowed,true);
 });
+await check('Gemma reserva limite diário global sem armazenar dados clínicos',async()=>{
+ assert.equal((await store.reserveMedicationVision('2026-12-30',2)).allowed,true);
+ assert.equal((await store.reserveMedicationVision('2026-12-30',2)).allowed,true);
+ assert.equal((await store.reserveMedicationVision('2026-12-30',2)).allowed,false);
+ assert.equal((await store.reserveMedicationVision('2026-12-31',2)).allowed,true);
+ assert.equal((await store.reserveMedicationVision('2026-12-31',25)).ok,false);
+});
 await check('SQLite criou biblioteca científica e catálogo de 8 fontes',async()=>{
  const result=await store.status();
  assert.equal(result.approvedDocuments,0);
