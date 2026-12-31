@@ -69,7 +69,7 @@ jobs:
           mkdir -p public/src public/assets
           cp index.html manifest.webmanifest apple-touch-icon.png public/
           cp src/app.js src/store.js src/style.css public/src/
-          cp assets/icone-oficial-escuro.png public/assets/
+          cp assets/icone-oficial-escuro.png assets/clinformulas-install-512.png public/assets/
           touch public/.nojekyll
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
