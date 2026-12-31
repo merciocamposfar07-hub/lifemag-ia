@@ -136,11 +136,17 @@ test('orientação avulsa salva sem modificar a formulação anterior',()=>{
 test('mapa hipertensivo registra medidas, identifica alerta e mantém unidades',()=>{
  api.handleClick({target:{closest:()=>({dataset:{page:'pressure'}})}});
  assert.equal(api.ui.page,'pressure');
- formSubmit('monitoring-form',{date:'2026-11-01',time:'09:10',systolic:'185',diastolic:'121',pulse:'82',notes:'Teste'});
+ formSubmit('monitoring-form',{date:'2026-11-01',time:'09:10',systolic:'185',diastolic:'121',pulse:'82',antihypertensiveAdherence:'Não tomou',controlledMedication:'Sim',anxietyMedication:'Não',depressionMedication:'Sim',notes:'Teste'});
  const m=api.activeMap('pressure');
  assert.ok(m);assert.equal(m.patientId,null);assert.equal(m.records.length,1);
  assert.match(api.measurementAlert('pressure',m.records[0]),/PA muito elevada/);
  assert.match(api.monitoringPage('pressure'),/185/);
+ const r=m.records[0];assert.equal(r.antihypertensiveAdherence,'Não tomou');assert.equal(r.controlledMedication,'Sim');assert.equal(r.anxietyMedication,'Não');assert.equal(r.depressionMedication,'Sim');
+ const chart=html=>decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
+ const svg=chart(api.monitoringPage('pressure'));assert.match(svg,/#1559a7/);assert.match(svg,/#b45309/);assert.match(svg,/#b91c1c/);assert.match(svg,/Não tomou/);assert.match(svg,/PAS — sistólica/);
+ assert.equal(chart(api.renderPaper('pressure',{date:'2026-11-01'},{},m)),svg);
+ const legacy=api.normalizeMeasurement('pressure',{date:'2026-11-01',time:'09:10',systolic:'120',diastolic:'80'});
+ assert.equal(legacy.antihypertensiveAdherence,'Não informado');assert.equal(legacy.controlledMedication,'Não informado');
  assert.match(api.monitoringPage('pressure'),/Imprimir ficha em branco/);
  assert.equal(api.normalizeMeasurement('pressure',{date:'2026-02-31',time:'09:10',systolic:'120',diastolic:'80'}),null);
  assert.equal(api.normalizeMeasurement('pressure',{date:'2026-11-01',time:'09:10',systolic:'80',diastolic:'120'}),null);
@@ -154,6 +160,9 @@ test('mapa glicêmico é independente e contextualmente registra valores',()=>{
  assert.equal(api.data.monitoringCases.length,2);
  assert.equal(api.readStore().monitoringCases.length,2);
  assert.match(api.monitoringPage('glucose'),/mg\/dL/);
+ const chart=html=>decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
+ const svg=chart(api.monitoringPage('glucose'));assert.match(svg,/Jejum/);assert.match(svg,/#1559a7/);assert.match(svg,/Pontos: condição/);
+ assert.equal(chart(api.renderPaper('glucose',{date:'2026-11-01'},{},m)),svg);
  assert.equal(api.normalizeMeasurement('glucose',{date:'2026-11-01',time:'11:00',glucose:'abc'}),null);
 });
 test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',()=>{

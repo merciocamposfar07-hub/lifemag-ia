@@ -54,6 +54,8 @@ const validState=s=>{
        typeof r.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)||
        typeof r.notes!=='string'||r.notes.length>500)return false;
     if(c.type==='pressure'){
+      if(r.antihypertensiveAdherence!==undefined&&!['Não informado','Tomou','Não tomou','Não se aplica'].includes(r.antihypertensiveAdherence))return false;
+      if(['controlledMedication','anxietyMedication','depressionMedication'].some(k=>r[k]!==undefined&&!['Não informado','Sim','Não'].includes(r[k])))return false;
       if(!num(r.systolic,1,350)||!num(r.diastolic,1,250)||r.systolic<=r.diastolic||
          (r.pulse!==null&&!num(r.pulse,1,300)))return false;
     }else if(!num(r.glucose,1,1000)||!['Não informado','Jejum','Antes de refeição','Após refeição','Casual','Ao deitar','Madrugada'].includes(r.context)||
