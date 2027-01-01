@@ -17,7 +17,7 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.8.9';
+const RELEASE='0.8.10';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -518,6 +518,32 @@ async function handleAuthenticated(request,env,identity){
         const result=await synthetic.verifySyntheticLifecycle();
         return reply(result,result.ok?200:503);
       }catch(_){return reply({ok:false,error:'Autoteste de prontuário não concluído'},503)}
+    }
+    // Exames: acesso autenticado, isolado por identidade. Nunca encaminhar à IA.
+    if(url.pathname==='/api/clinical/attachments'){
+      const patientId=url.searchParams.get('patient')||'',id=url.searchParams.get('id')||'';
+      if(request.method!=='GET'&&request.method!=='POST')return reply({error:'Método inválido'},405);
+      if(request.method==='POST'&&!originOk(request,url))return reply({error:'Origem não autorizada'},403);
+      try{
+        const store=await personalClinicalStore(env,identity);
+        if(!store)return reply({error:'Armazenamento indisponível'},503);
+        if(request.method==='GET'){
+          if(!id){const result=await store.listAttachments(patientId);return reply(result,result.ok?200:result.status||503);}
+          const result=await store.getAttachment(patientId,id);
+          if(!result.ok)return reply({error:'Exame indisponível'},result.status||503);
+          const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/heic':'heic'}[result.item.mime]||'bin';
+          return new Response(result.bytes,{headers:{'content-type':'application/octet-stream','content-disposition':'attachment; filename="exame.'+ext+'"','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'none'; sandbox"}});
+        }
+        const limit=5*1024*1024;
+        if(!request.body||Number(request.headers.get('content-length')||0)>limit)return reply({error:'Arquivo de até 5 MB'},413);
+        const reader=request.body.getReader(),chunks=[];let total=0;
+        while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;
+          if(total>limit){await reader.cancel();return reply({error:'Arquivo de até 5 MB'},413);}chunks.push(value);}
+        const bytes=new Uint8Array(total);let offset=0;
+        for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+        let name='Exame';try{name=decodeURIComponent(request.headers.get('x-exam-name')||'Exame');}catch(_){}
+        const result=await store.putAttachment({patientId,name,bytes:bytes.buffer});return reply(result,result.ok?201:result.status||503);
+      }catch(_){return reply({error:'Não foi possível acessar o exame'},503);}
     }
     if(url.pathname==='/api/clinical/state'&&request.method==='GET'){
       try{

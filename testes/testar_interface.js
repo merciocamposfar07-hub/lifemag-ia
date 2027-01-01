@@ -117,8 +117,9 @@ const cases = [
     assert.match(js,/id="patient-exam-camera"/);
     assert.match(js,/capture="environment"/);
   }],
-  ['exames não são persistidos em localStorage nesta fase', () => {
-    assert.match(js,/nenhum exame é salvo ou enviado/);
+  ['exames não são persistidos em localStorage; enviados somente ao prontuário protegido', () => {
+    assert.match(js,/Nenhum exame é salvo ou enviado no protótipo público/);
+    assert.match(js,/api\/clinical\/attachments/);
     assert.doesNotMatch(js,/persist\(examSession/);
   }],
   ['conversa oferece atalho para preparar revisão magistral sem trocar de telas', () => {

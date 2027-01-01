@@ -258,6 +258,23 @@ await check('Cadastro: PINs iguais em dois aparelhos criam perfis isolados e pre
  assert.equal((await inviteCall('/auth/register','POST',fields,{cookie:profileA})).status,303);
  assert.equal((await inviteCall('/api/clinical/state','GET',undefined,{cookie:profileCookieA})).status,401);
 });
+await check('API de anexos exige sessão, origem e paciente correto; descarga sem cache',async()=>{
+ const path='/api/clinical/attachments?patient='+person.id;
+ const file=new TextEncoder().encode('%PDF-1.7\nEXAME FICTICIO');
+ assert.equal((await inviteCall(path)).status,401);
+ const upload=(cookie,src=origin)=>worker.fetch(new Request(origin+path,{method:'POST',headers:{cookie,origin:src,'content-type':'application/octet-stream','x-exam-name':'exame-ficticio.pdf'},body:file}),invitationEnv,{});
+ assert.equal((await upload(profileA,'https://atacante.example')).status,403);
+ assert.equal((await upload(profileB)).status,404);
+ const result=await upload(profileA);assert.equal(result.status,201);
+ const entry=await result.json();assert.equal(entry.ok,true);
+ const list=await inviteCall(path,'GET',undefined,{cookie:profileA});
+ assert.equal((await list.json()).items.length,1);
+ const download=await inviteCall(path+'&id='+entry.id,'GET',undefined,{cookie:profileA});
+ assert.equal(download.status,200);assert.equal(download.headers.get('cache-control'),'no-store');
+ assert.equal(download.headers.get('content-type'),'application/octet-stream');
+ assert.deepEqual(new Uint8Array(await download.arrayBuffer()),file);
+ assert.equal((await inviteCall(path+'&id='+entry.id,'GET',undefined,{cookie:profileB})).status,404);
+});
 await check('PIN e sessão: reabrir sem pedir PIN, sair mantém perfil e permite login apenas nesse perfil',async()=>{
  for(let i=0;i<3;i++){const app=await inviteCall('/','GET',undefined,{cookie:profileA});assert.equal(app.headers.get('referrer-policy'),'same-origin');assert.match(await app.text(),/<div id="app">/);}
  assert.equal((await inviteCall('/auth/logout','POST',undefined,{cookie:profileA,origin:'null','sec-fetch-site':'same-origin'})).status,204);
@@ -421,4 +438,35 @@ await check('arquivo persiste, impede remoção acidental e restaura o cadastro 
  const synthetic=makeStore(),probe=synthetic.verifySyntheticLifecycle();
  assert.equal(probe.ok,true);assert.equal(probe.archived,true);assert.equal(probe.reactivated,true);assert.equal(probe.deleted,true);
  assert.equal(synthetic.read().state.patients.length,0);
+});
+
+const attachmentA=makeStore(),attachmentB=makeStore();
+await check('anexos privados com recuperação byte a byte e isolamento por paciente/profissional',async()=>{
+ const st=example();st.patients.push({...person,id:'pac_other',name:'Paciente fictício B'});
+ assert.equal(attachmentA.save({revision:0,state:st}).ok,true);
+ const bytes=new Uint8Array(600000);bytes.set(new TextEncoder().encode('%PDF-1.7\n'));
+ bytes[599999]=21;
+ const r=attachmentA.putAttachment({patientId:person.id,name:'exame-teste.pdf',bytes:bytes.buffer});
+ assert.equal(r.ok,true);assert.equal(attachmentA.listAttachments(person.id).items.length,1);
+ assert.equal(attachmentB.getAttachment(person.id,r.id).status,404);
+ assert.equal(attachmentA.getAttachment('pac_other',r.id).status,404);
+ assert.deepEqual(new Uint8Array(attachmentA.getAttachment(person.id,r.id).bytes),bytes);
+ assert.equal(attachmentA.putAttachment({patientId:person.id,name:'arquivo.html',bytes:new TextEncoder().encode('<html>').buffer}).status,415);
+ const archived=structuredClone(st);archived.patients[0].archivedAt='2027-01-01T10:00:00Z';
+ assert.equal(attachmentA.save({revision:1,state:archived,action:'archive'}).ok,true);
+ assert.equal(attachmentA.listAttachments(person.id).items.length,1);
+ assert.equal(attachmentA.putAttachment({patientId:person.id,name:'exame.pdf',bytes:bytes.buffer}).status,409);
+ assert.equal(attachmentA.save({revision:2,state:st,action:'reactivate'}).ok,true);
+ const empty={...st,patients:[st.patients[1]],visits:[]};
+ assert.equal(attachmentA.save({revision:3,state:empty,action:'delete'}).ok,true);
+ assert.equal(attachmentA.getAttachment(person.id,r.id).status,404);
+ assert.equal(attachmentA.sql.exec('SELECT COUNT(*) AS n FROM clinical_attachment_chunks').toArray()[0].n,0);
+});
+await check('mapa encerrado não pode receber alteração posterior',()=>{
+ const st=example(),s=makeStore();
+ const map={id:'map_closed',patientId:person.id,type:'glucose',createdAt:'2026-12-25T12:00:00Z',closedAt:'2026-12-31T12:00:00Z',periodStart:'2026-12-25',periodEnd:'2026-12-31',conduct:'Teste',records:[{id:'record_01',date:'2026-12-25',time:'07:00',glucose:115,context:'Jejum',minutesAfterMeal:null,notes:''}]};
+ st.monitoringCases=[map];assert.equal(s.save({revision:0,state:st}).ok,true);
+ const changed=structuredClone(st);changed.monitoringCases[0].records[0].glucose=150;
+ assert.equal(s.save({revision:1,state:changed}).status,422);
+ assert.equal(s.read().state.monitoringCases[0].records[0].glucose,115);
 });

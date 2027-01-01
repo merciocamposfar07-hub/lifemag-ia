@@ -144,10 +144,10 @@ test('mapa hipertensivo registra medidas, identifica alerta e mantém unidades',
  const r=m.records[0];assert.equal(r.antihypertensiveAdherence,'Não tomou');assert.equal(r.controlledMedication,'Sim');assert.equal(r.anxietyMedication,'Não');assert.equal(r.depressionMedication,'Sim');assert.equal(r.medicationNames,'Medicamento teste 50 mg');assert.match(api.renderPaper('pressure',{date:'2026-11-01'},{},m),/Medicamento teste 50 mg/);assert.equal(api.medicationDetailsVisible({controlledMedication:'Sim'}),true);assert.equal(api.medicationDetailsVisible({antihypertensiveAdherence:'Não tomou'}),true);assert.equal(api.medicationDetailsVisible({medicationUse:'Não'}),false);
  const chart=html=>decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
  const svg=chart(api.monitoringPage('pressure'));assert.match(svg,/#1559a7/);assert.match(svg,/#b45309/);assert.match(svg,/#b91c1c/);assert.match(svg,/Não tomou/);assert.match(svg,/PAS — sistólica/);
- assert.equal(chart(api.renderPaper('pressure',{date:'2026-11-01'},{},m)),svg);
+ assert.match(chart(api.renderPaper('pressure',{date:'2026-11-01'},{},m)),/#195ca3/);
  const legacy=api.normalizeMeasurement('pressure',{date:'2026-11-01',time:'09:10',systolic:'120',diastolic:'80'});
  assert.equal(legacy.antihypertensiveAdherence,'Não informado');assert.equal(legacy.controlledMedication,'Não informado');
- assert.match(api.monitoringPage('pressure'),/Imprimir ficha em branco/);
+ assert.match(api.monitoringPage('pressure'),/Encerrar mapa/);assert.doesNotMatch(api.monitoringPage('pressure'),/Emitir mapa final em PDF/);
  assert.equal(api.normalizeMeasurement('pressure',{date:'2026-02-31',time:'09:10',systolic:'120',diastolic:'80'}),null);
  assert.equal(api.normalizeMeasurement('pressure',{date:'2026-11-01',time:'09:10',systolic:'80',diastolic:'120'}),null);
 });
@@ -162,7 +162,7 @@ test('mapa glicêmico é independente e contextualmente registra valores',()=>{
  assert.match(api.monitoringPage('glucose'),/mg\/dL/);
  const chart=html=>decodeURIComponent(html.match(/src="data:image\/svg\+xml,([^"]+)"/)[1]);
  const svg=chart(api.monitoringPage('glucose'));assert.match(svg,/Jejum/);assert.match(svg,/#1559a7/);assert.match(svg,/Pontos: condição/);
- assert.equal(chart(api.renderPaper('glucose',{date:'2026-11-01'},{},m)),svg);
+ assert.match(chart(api.renderPaper('glucose',{date:'2026-11-01'},{},m)),/#1559a7/);assert.match(api.renderPaper('glucose',{date:'2026-11-01'},{},m),/65 mg\/dL/);
  assert.equal(api.normalizeMeasurement('glucose',{date:'2026-11-01',time:'11:00',glucose:'abc'}),null);
 });
 test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',()=>{
@@ -177,10 +177,22 @@ test('seletor de perfil preserva endereço da farmácia e imprime o autônomo',(
  const blank=api.renderPaper('pressure',{date:'2026-11-01'},{},null);
  assert.match(blank,/Farmácia Barata do Trabalhador/);
  assert.match(blank,/MAPA HIPERTENSIVO/);
- assert.equal((blank.match(/<tr>/g)||[]).length,23);assert.match(blank,/Manhã/);assert.match(blank,/Tarde/);assert.match(blank,/Noite \/ madrugada/);assert.match(blank,/Assinatura do farmacêutico/);
+ assert.match(blank,/Manhã/);assert.match(blank,/Tarde/);assert.match(blank,/Noite/);assert.match(blank,/Assinatura do farmacêutico/);
 });
 test('três períodos de pressão, inclusive madrugada, sem limitar aferições',()=>{
  assert.equal(api.pressurePeriod('06:00'),'Manhã');assert.equal(api.pressurePeriod('12:00'),'Tarde');assert.equal(api.pressurePeriod('23:00'),'Noite / madrugada');assert.equal(api.pressurePeriod('03:00'),'Noite / madrugada');
+});
+test('PDF fechado contém três períodos por dia, unidade em cada leitura e lacunas sem inventar dados',()=>{
+ const m={id:'map_demo',closedAt:'2026-12-31T18:30:00Z',periodStart:'2026-12-25',periodEnd:'2026-12-31',conduct:'Conduta fictícia',records:[
+  {id:'r01',date:'2026-12-25',time:'07:30',glucose:110,context:'Jejum'},
+  {id:'r02',date:'2026-12-31',time:'19:30',glucose:132,context:'Após refeição'}
+ ]};
+ const pdf=api.renderPaper('glucose',{date:'2026-12-31'},{name:'Paciente fictício'},m);
+ assert.match(pdf,/110 mg\/dL/);assert.match(pdf,/132 mg\/dL/);
+ assert.match(pdf,/2 de 21 períodos com registro/);assert.match(pdf,/19 sem registro/);
+ assert.equal((pdf.match(/class="map-missing"/g)||[]).length,19);
+ assert.match(pdf,/Conduta fictícia/);assert.match(pdf,/Assinatura do farmacêutico/);
+ assert.match(pdf,/31\/12\/2026/);
 });
 test('perfil etário pelo nascimento e gestação explícita; não há painel por idade',()=>{
  const date='2026-12-30';

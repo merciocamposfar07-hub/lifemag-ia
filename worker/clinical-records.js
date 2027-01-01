@@ -6,6 +6,18 @@ import {DurableObject} from 'cloudflare:workers';
 import {PinStore} from './pin-auth.js';
 
 export const MAX_CLINICAL_STATE_BYTES=2*1024*1024;
+export const MAX_CLINICAL_ATTACHMENT_BYTES=5*1024*1024;
+const ATTACHMENT_TOTAL_LIMIT=50*1024*1024;
+const ATTACHMENT_CHUNK=512*1024;
+// Aceita somente formatos de exame explícitos; não executa nem interpreta os arquivos.
+function examMime(bytes){
+ const b=new Uint8Array(bytes),ascii=(a,z)=>String.fromCharCode(...b.slice(a,z));
+ if(ascii(0,5)==='%PDF-')return 'application/pdf';
+ if(b[0]===255&&b[1]===216&&b[2]===255)return 'image/jpeg';
+ if([137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))return 'image/png';
+ if(ascii(4,8)==='ftyp'&&['heic','heix','hevc','hevx','mif1','msf1'].includes(ascii(8,12)))return 'image/heic';
+ return null;
+}
 const normalizeObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const safeId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{3,100}$/.test(v);
 const validState=s=>{
@@ -54,6 +66,14 @@ const validState=s=>{
       (c.patientId!==null&&(!safeId(c.patientId)||!ids.has(c.patientId)))||
       typeof c.createdAt!=='string'||!Number.isFinite(Date.parse(c.createdAt))||
       !Array.isArray(c.records)||c.records.length>2000)return false;
+   if(c.closedAt!==undefined){
+    const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+    if(typeof c.closedAt!=='string'||!Number.isFinite(Date.parse(c.closedAt))||
+       !date(c.periodStart)||!date(c.periodEnd)||c.periodStart>c.periodEnd||
+       (Date.parse(c.periodEnd)-Date.parse(c.periodStart))/86400000>=366||
+       !c.records.length||c.records.some(r=>r.date<c.periodStart||r.date>c.periodEnd)||
+       typeof c.conduct!=='string'||c.conduct.length>2000)return false;
+   }
    caseIds.add(c.id);
    for(const r of c.records){
     if(!normalizeObject(r)||!safeId(r.id)||recordIds.has(r.id)||
@@ -92,7 +112,9 @@ export class LifeMagClinicalRecords extends DurableObject{
    'CREATE TABLE IF NOT EXISTS clinical_audit ('+
    'revision INTEGER PRIMARY KEY,action TEXT NOT NULL,'+
    'at TEXT NOT NULL,patient_count INTEGER NOT NULL,'+
-   'visit_count INTEGER NOT NULL);'
+   'visit_count INTEGER NOT NULL);'+
+   'CREATE TABLE IF NOT EXISTS clinical_attachments (id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,bytes INTEGER NOT NULL,created_at TEXT NOT NULL);'+
+   'CREATE TABLE IF NOT EXISTS clinical_attachment_chunks (attachment_id TEXT NOT NULL,part INTEGER NOT NULL,bytes BLOB NOT NULL,PRIMARY KEY(attachment_id,part));'
   );
  }
  // Métodos RPC usados APENAS pela instância de autenticação reservada.
@@ -131,6 +153,12 @@ export class LifeMagClinicalRecords extends DurableObject{
   if(!previous.ok)return {ok:false,status:503,error:'Não foi possível conferir o estado anterior'};
   if(action!=='delete'&&previous.state?.patients.some(p=>!state.patients.some(x=>x.id===p.id)))
    return {ok:false,status:422,error:'Remoção de paciente só é permitida por exclusão explícita'};
+  for(const prior of previous.state?.monitoringCases||[]){
+   if(!prior.closedAt)continue;
+   const current=state.monitoringCases?.find(c=>c.id===prior.id);
+   if(!current&&action==='delete'&&prior.patientId&&!state.patients.some(p=>p.id===prior.patientId))continue;
+   if(JSON.stringify(prior)!==JSON.stringify(current))return {ok:false,status:422,error:'Mapa encerrado não pode ser modificado.'};
+  }
   if(['archive','reactivate'].includes(action)){
    const before=previous.state;
    if(!before||JSON.stringify(before.visits)!==JSON.stringify(state.visits)||
@@ -154,6 +182,14 @@ export class LifeMagClinicalRecords extends DurableObject{
    this.sql.exec('INSERT INTO clinical_state (id,revision,payload,updated_at) VALUES (1,?,?,?) '+
     'ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,'+
     'payload=excluded.payload,updated_at=excluded.updated_at',next,json,at);
+   if(action==='delete'){
+    const remaining=new Set(state.patients.map(p=>p.id));
+    for(const p of previous.state?.patients||[]){
+     if(remaining.has(p.id))continue;
+     this.sql.exec('DELETE FROM clinical_attachment_chunks WHERE attachment_id IN (SELECT id FROM clinical_attachments WHERE patient_id=?)',p.id);
+     this.sql.exec('DELETE FROM clinical_attachments WHERE patient_id=?',p.id);
+    }
+   }
    this.sql.exec('INSERT INTO clinical_audit (revision,action,at,patient_count,visit_count) '+
     'VALUES (?,?,?,?,?)',next,action,at,state.patients.length,state.visits.length);
   });}catch(error){
@@ -162,6 +198,44 @@ export class LifeMagClinicalRecords extends DurableObject{
    throw error;
   }
   return {ok:true,revision:next,updatedAt:at};
+ }
+ attachmentPatient(id){
+  if(!safeId(id))return null;
+  const state=this.read();
+  return state.ok?state.state?.patients.find(p=>p.id===id)||null:null;
+ }
+ listAttachments(patientId){
+  if(!this.attachmentPatient(patientId))return {ok:false,status:404};
+  return {ok:true,items:this.sql.exec('SELECT id,name,mime,bytes,created_at FROM clinical_attachments WHERE patient_id=? ORDER BY created_at DESC',patientId).toArray()};
+ }
+ putAttachment({patientId,name,bytes}={}){
+  const p=this.attachmentPatient(patientId);
+  if(!p)return {ok:false,status:404};
+  if(p.archivedAt)return {ok:false,status:409,error:'Reative o paciente para anexar exames.'};
+  if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>MAX_CLINICAL_ATTACHMENT_BYTES)return {ok:false,status:413,error:'Arquivo de até 5 MB por exame.'};
+  const mime=examMime(bytes);
+  if(!mime)return {ok:false,status:415,error:'Formato de exame não aceito.'};
+  const safeName=String(name||'Exame').replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,120);
+  const id='exam_'+crypto.randomUUID(),createdAt=new Date().toISOString();
+  const total=this.sql.exec('SELECT COALESCE(SUM(bytes),0) AS total FROM clinical_attachments').toArray()[0];
+  if(Number(total.total)+bytes.byteLength>ATTACHMENT_TOTAL_LIMIT)return {ok:false,status:413,error:'Limite de anexos atingido. O prontuário continua disponível.'};
+  this.ctx.storage.transactionSync(()=>{
+   this.sql.exec('INSERT INTO clinical_attachments(id,patient_id,name,mime,bytes,created_at) VALUES(?,?,?,?,?,?)',id,patientId,safeName,mime,bytes.byteLength,createdAt);
+   for(let i=0;i<bytes.byteLength;i+=ATTACHMENT_CHUNK)
+    this.sql.exec('INSERT INTO clinical_attachment_chunks(attachment_id,part,bytes) VALUES(?,?,?)',id,i/ATTACHMENT_CHUNK,bytes.slice(i,i+ATTACHMENT_CHUNK));
+  });
+  return {ok:true,id,name:safeName,mime,bytes:bytes.byteLength,created_at:createdAt};
+ }
+ getAttachment(patientId,id){
+  if(!this.attachmentPatient(patientId)||!safeId(id))return {ok:false,status:404};
+  const item=this.sql.exec('SELECT id,name,mime,bytes,created_at FROM clinical_attachments WHERE patient_id=? AND id=?',patientId,id).toArray()[0];
+  if(!item)return {ok:false,status:404};
+  const bytes=new Uint8Array(Number(item.bytes));let offset=0;
+  for(const chunk of this.sql.exec('SELECT bytes FROM clinical_attachment_chunks WHERE attachment_id=? ORDER BY part',id).toArray()){
+   const part=new Uint8Array(chunk.bytes);if(offset+part.length>bytes.length)return {ok:false,status:503};
+   bytes.set(part,offset);offset+=part.length;
+  }
+  return offset===bytes.length?{ok:true,item,bytes:bytes.buffer}:{ok:false,status:503};
  }
  verifySyntheticLifecycle(){
   const before=this.read();

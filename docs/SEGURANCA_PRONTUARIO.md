@@ -1,4 +1,4 @@
-# ClinFormulas v0.8.9 — verificação técnica de prontuário
+# ClinFormulas v0.8.10 — verificação técnica de prontuário
 Data: 01/01/2027
 
 ## Controles verificados no código e testes
@@ -10,9 +10,15 @@ Data: 01/01/2027
 - Autoteste usa estado sintético isolado da base clínica; valida escrita, leitura, arquivamento, reativação e exclusão.
 
 ## Limites e próximos controles
-Não constitui certificação de segurança, aprovação clínica, jurídico-sanitária ou autorização para uso de dados reais. A triagem de identificadores não garante anonimização; texto e imagem podem identificar pacientes. O profissional deve remover dados identificáveis; políticas de privacidade, tratamento de dados sensíveis, base legal, operadores, transferências, retenção e resposta a incidentes precisam de validação. Conferir configuração real da Cloudflare, permissões, autenticação no iPhone, armazenamento/recuperação e testes do fluxo completo antes de liberar dados reais. A persistência dos anexos de exame ainda não está pronta. Falha de sincronização/409 impede sobrescrita, não garante recuperação de alterações ainda não sincronizadas. A exclusão ativa não é apagamento imediato de backups.
+Não constitui certificação de segurança, aprovação clínica, jurídico-sanitária ou autorização para uso de dados reais. A triagem de identificadores não garante anonimização; texto e imagem podem identificar pacientes. O profissional deve remover dados identificáveis; políticas de privacidade, tratamento de dados sensíveis, base legal, operadores, transferências, retenção e resposta a incidentes precisam de validação. Conferir configuração real da Cloudflare, permissões, autenticação no iPhone, armazenamento/recuperação e testes do fluxo completo antes de liberar dados reais. A persistência dos anexos foi implementada e testada em SQLite local; ainda exige teste no ambiente de produção, revisão de proteção e validação no iPhone. Falha de sincronização/409 impede sobrescrita, não garante recuperação de alterações ainda não sincronizadas. A exclusão ativa não é apagamento imediato de backups.
 
 ## Referências oficiais
 - LGPD: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm
 - Cloudflare Workers AI (tratamento de conteúdo e limites): https://developers.cloudflare.com/workers-ai/platform/data-usage/
 - Cloudflare SQLite Durable Objects (PITR de 30 dias): https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
+
+## Alterações adicionais v0.8.10 (01/01/2027)
+- Anexos: PDF/JPEG/PNG/HEIC, validação de assinatura do arquivo, 5 MB por arquivo, 50 MB por perfil; blocos SQLite separados da ficha JSON. Métodos autenticados; arquivo baixado como anexo sem execução no domínio da aplicação. A exclusão do paciente remove os blocos da base ativa na mesma transação; arquivamento preserva a leitura. Nenhum encaminhamento para IA. A verificação de assinatura não é antivírus; arquivos devem ser abertos com cautela.
+- Mapas: encerramento explícito, período de até 366 dias, sem bloquear demais serviços. Documento final exibe três períodos por dia, unidade em cada medida, ausências como "Sem registro", gráfico com lacunas, conduta e espaço de assinatura. Registros encerrados não podem ser modificados pelo servidor; novo mapa independente.
+- A versão exibida na interface passa a corresponder ao Worker. Layout final e emissão no iPhone necessitam conferência visual, com dados fictícios.
+- Limites do Durable Objects: https://developers.cloudflare.com/durable-objects/platform/limits/

@@ -959,3 +959,45 @@ body{color:#122e49}
  .top-panels .person-row-actions{flex-wrap:wrap}
  .main .panel+.panel{margin-top:12px}
 }
+
+/* PDF final dos mapas: contraste, colunas por período e espaço para assinatura. */
+.map-print{color:#152638;font:10.5pt/1.3 Arial,sans-serif}
+.map-print .print-head{min-height:30mm;margin-bottom:3mm;padding-bottom:2mm}
+.map-print .print-head small,.map-print .print-institution{color:#172b3c}
+.map-print .print-h{font-size:16pt;margin:2mm 0;padding-bottom:2mm}
+.map-print h2{font-size:12pt;margin:3mm 0 1.5mm;color:#173650}
+.map-print-summary{padding:2mm 3mm;background:#eef4f8;border:1px solid #aebfcd}
+.map-print-summary p{margin:1mm 0}
+.map-daily-table{table-layout:fixed;margin:1mm 0 2mm;font-size:10pt}
+.map-daily-table th:first-child{width:16%}
+.map-daily-table th,.map-daily-table td{padding:2mm 1.5mm;border:1px solid #b8c8d3;vertical-align:top;color:#172a3e}
+.map-daily-table thead th{background:#16324b;color:white}
+.map-daily-table tbody tr:nth-child(odd)>*{background:#edf3f7}
+.map-reading{line-height:1.3}
+.map-reading+ .map-reading{margin-top:2mm}
+.map-reading strong{display:block;font-size:10.3pt}
+.map-reading small{display:block;font-size:9pt;color:#202e3c}
+.map-missing{color:#723c13;font-size:9pt;font-weight:700}
+.map-print-chart{margin:1mm 0;break-inside:avoid}
+.map-print-chart img{display:block;width:100%;height:auto}
+.map-legend{font-size:9.5pt;color:#172c40}
+.map-legend-blue{color:#195ca3}.map-legend-orange{color:#a34d12}
+.map-note{font-size:9.5pt;color:#172b3e;margin:1mm 0;overflow-wrap:anywhere}
+.map-conduct p{white-space:pre-wrap;margin:1mm 0;min-height:7mm}
+.print-sign{min-width:76mm;color:#142639;border-color:#27394d}
+.print-sign-label{color:#283849}
+.print-sheet>.print-foot{padding-top:15mm}
+.map-print.print-sheet>.print-foot{padding-top:16mm;bottom:9mm}
+.map-close{margin-top:16px;padding:12px;border:1px solid #b8cbd8;border-radius:12px}
+.map-close .field{min-width:0}
+.exam-selection .listline{flex-wrap:wrap;overflow-wrap:anywhere}
+/* Marca exclusivamente branca/verde em fundo escuro; papel conserva padrão aprovado. */
+@media screen and (max-width:760px){
+ .mobile-brand .brandline,.app-shell.is-home .home-brand-banner .brandline{background:#08314c;border-radius:12px;padding:8px 10px;max-width:100%;min-width:0}
+ .mobile-brand .brandname,.app-shell.is-home .home-brand-banner .brandname{color:#fff}
+ .mobile-brand .brandname em,.app-shell.is-home .home-brand-banner .brandname em{color:#36ded0}
+ .mobile-brand .brandsub,.app-shell.is-home .home-brand-banner .brandsub{color:#fff}
+ .mobile-brand .brandline>div{min-width:0}
+ .mobile-brand .brandname{white-space:normal;overflow-wrap:anywhere}
+ .top-actions{flex-shrink:0}
+}
