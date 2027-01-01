@@ -79,7 +79,7 @@ export async function recognizeMedicationPackage(request,env){
  try{
   const result=await env.AI.run(GEMMA_VISION_MODEL,{
    messages:[{role:'system',content:PROMPT},{role:'user',content:[{type:'text',text:'Transcreva exclusivamente os campos legíveis do rótulo.'},{type:'image_url',image_url:{url:input.image}}]}],
-   stream:false,temperature:0,max_completion_tokens:350,store:false
+   stream:false,temperature:0,chat_template_kwargs:{enable_thinking:false},max_completion_tokens:700,store:false
   },{rejectIfBusy:true});
   if(result?.choices?.[0]?.finish_reason==='length')return fail(502,'response_truncated');
   const text=parseMedicationVision(result);

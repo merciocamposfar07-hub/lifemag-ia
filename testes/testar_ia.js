@@ -46,7 +46,7 @@ async function tests(){
     const visualEnv={...env,SCIENCE_LIBRARY:{getByName:key=>{
      assert.equal(key,'lifemag-main');return {reserveMedicationVision:async(day,limit)=>{assert.match(day,/^20\d{2}-\d{2}-\d{2}$/);assert.equal(limit,24);reservations++;return {ok:true,allowed};}};
     }},AI:{run:async(model,payload,options)=>{
-     calls++;assert.equal(model,GEMMA_VISION_MODEL);assert.equal(payload.store,false);assert.equal(payload.max_completion_tokens,350);assert.equal(options.rejectIfBusy,true);
+     calls++;assert.equal(model,GEMMA_VISION_MODEL);assert.equal(payload.store,false);assert.equal(payload.chat_template_kwargs.enable_thinking,false);assert.equal(payload.max_completion_tokens,700);assert.equal(options.rejectIfBusy,true);
      assert.equal(payload.messages[1].content[1].image_url.url,image);
      assert.equal(payload.messages[1].content.length,2);assert.match(payload.messages[0].content,/Nunca deduza/);
      if(mode==='quota')throw Object.assign(Error('quota'),{status:429});
