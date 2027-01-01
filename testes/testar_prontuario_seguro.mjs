@@ -11,6 +11,8 @@ function makeStore(){
    if(stmt.startsWith('CREATE TABLE')){
     db.exec(stmt);return {toArray:()=>[],one:()=>undefined};
    }
+   // Cloudflare SQL recebe ArrayBuffer; Node 22 SQLite exige ArrayBufferView.
+   args=args.map(value=>value instanceof ArrayBuffer?new Uint8Array(value):value);
    const p=db.prepare(stmt);
    if(stmt.startsWith('SELECT'))
     return {toArray:()=>p.all(...args),one:()=>p.get(...args)};
