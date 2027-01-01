@@ -1,5 +1,5 @@
 
-/* ClinFormulas v0.8.6 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
+/* ClinFormulas v0.8.7 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
 'use strict';
 const IMG = 'assets/clinformulas-install-512.png';
 const iconPaths = {
@@ -488,7 +488,7 @@ function visitPatientSelector(v){
 function pageLabel(){return {home:'Início',patients:'Pacientes',conversation:'Conversa Inteligente',editor:'Studio Magistral',formulas:'Minhas fórmulas',prescriptions:'Receituário',followup:'Acompanhamento',simulator:'Simulador',science:'Central Científica',docs:'Documentos',settings:'Configurações',orientation:'Orientação farmacêutica',pressure:'Mapa hipertensivo',glucose:'Mapa de glicemia capilar'}[ui.page]||'ClinFormulas';}
 function layout(){const count=getAlerts().length;return `<div class="app-shell ${ui.page==='home'?'is-home':''}">
 <aside class="side">${renderBrand()}<div class="side-label">ESPAÇO CLÍNICO</div><nav aria-label="Navegação principal">${navTop.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}</button>`).join('')}</nav><div class="side-label">FERRAMENTAS ESPECIALIZADAS</div><nav aria-label="Ferramentas">${navBottom.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}${p==='followup'&&count?` <span class="badge warn">${count}</span>`:''}</button>`).join('')}<button class="nav-item ${ui.page==='simulator'?'active':''}" data-page="simulator">${I('compare')} Simulador</button><button class="nav-item ${ui.page==='settings'?'active':''}" data-page="settings">${I('settings')} Configurações</button></nav><div class="side-footer">${I('shield',16)} ${clinicalCloudMode?'<strong>Prontuário protegido</strong><br>Utilize com revisão profissional; validação clínica independente ainda pendente.':'<strong>Protótipo de desenvolvimento</strong><br>Utilize apenas dados fictícios. Sem proteção de prontuários ou validação clínica.'}</div></aside>
-<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.6</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status" '+(clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error?'hidden':'')+'>'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
+<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.7</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status" '+(clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error?'hidden':'')+'>'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
 <nav class="bottomnav" aria-label="Navegação principal e ferramentas"><button class="${ui.page==='home'?'active':''}" data-page="home" aria-label="Voltar ao início">${I('home')}<span>Início</span></button>${navBottom.map(([p,label,ic])=>`<button class="${p===ui.page?'active':''} ${p==='conversation'?'ai-center':''}" data-page="${p}" ${p==='conversation'?'aria-label="Abrir Conversa Inteligente"':''}>${p==='conversation'?`<span class="ai-orb">${I('sparkles',29)}</span>`:I(ic)}<span>${label}</span></button>`).join('')}</nav>`;}
 function pageHeader(title,desc,right=''){return `<div class="pageheader"><div><h1>${title}</h1><p>${desc}</p></div><div>${right}</div></div>`;}
 function empty(title,desc,iconName='info'){return `<div class="empty">${I(iconName,32)}<strong>${E(title)}</strong><br>${E(desc)}</div>`;}
@@ -868,13 +868,19 @@ async function medicationPhotoCanvas(file){
  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
  const context=c.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,c.width,c.height);context.drawImage(img,0,0,c.width,c.height);return c;
 }
+function medicationVisionError(result,status){
+ const messages={invalid_image:'Foto não aceita pelo servidor.',budget_unavailable:'Controle de franquia indisponível.',model_unavailable:'Modelo visual não configurado.',daily_limit:'Limite diário de reconhecimento alcançado.',quota_or_capacity:'Franquia ou capacidade da IA visual temporariamente indisponível.',invalid_response:'A IA retornou um formato inválido.',response_truncated:'A resposta da IA foi interrompida.',provider_error:'O serviço de IA visual recusou ou não concluiu a análise.',origin_denied:'Sessão ou origem não autorizada.'};
+ const code=typeof result?.code==='string'?result.code:'';
+ const provider=/^\d{4}$/.test(String(result?.providerCode||''))?' / CF '+result.providerCode:'';
+ return (Object.hasOwn(messages,code)?messages[code]:'Não foi possível reconhecer a foto.')+' (HTTP '+status+(Object.hasOwn(messages,code)?' / '+code:'')+provider+'). Digite o nome e registre normalmente.';
+}
 async function recognizeMedicationPhoto(form,file){
  const status=form.querySelector('#medication-ocr-status'),review=form.querySelector('#medication-ocr-review');
  if(form.dataset.ocrBusy==='yes')return;
  if(!review.hidden){status.textContent='Confirme ou apague o texto da foto anterior antes de fotografar outro medicamento.';return;}
  if(!clinicalCloudMode){status.textContent='A IA visual funciona somente no ClinFormulas protegido. Você pode digitar o nome.';return;}
  form.dataset.ocrBusy='yes';status.textContent='Preparando foto da embalagem…';
- let canvas,timeout;const controller=new AbortController();
+ let canvas,timeout,stage='imagem';const controller=new AbortController();
  try{
   canvas=await medicationPhotoCanvas(file);
   if(!form.isConnected)return;
@@ -884,18 +890,18 @@ async function recognizeMedicationPhoto(form,file){
   if(image.length>950000)throw Error('Imagem muito grande');
   status.textContent='Gemma 4 está identificando nome e concentração…';
   timeout=setTimeout(()=>controller.abort(),45000);
-  const response=await fetch('/api/medications/recognize',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','accept':'application/json'},body:JSON.stringify({image}),signal:controller.signal});
-  const result=await response.json();
+  stage='rede';const response=await fetch('/api/medications/recognize',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','accept':'application/json'},body:JSON.stringify({image}),signal:controller.signal});
+  stage='resposta';const result=await response.json().catch(()=>null);
   if(!form.isConnected)return;
-  if(!response.ok||!result.ok){
-   status.textContent=response.status===429?'Franquia ou capacidade da IA visual temporariamente indisponível. Digite o nome e registre normalmente.':'Não foi possível reconhecer a foto. Tente outra imagem ou digite o nome; a aferição pode ser registrada normalmente.';
+  if(!response.ok||!result?.ok){
+   status.textContent=medicationVisionError(result,response.status);
    return;
   }
   if(result.model!=='@cf/google/gemma-4-26b-a4b-it'||!result.requiresProfessionalReview||typeof result.text!=='string'||result.text.length>1000)throw Error('Resposta inválida');
   if(!result.text.trim()){status.textContent='Nenhuma medicação legível. Tente outra foto ou digite o nome.';return;}
   form.querySelector('#medication-ocr-text').value=result.text;review.hidden=false;
   status.textContent='Reconhecido pela Gemma 4. Confira o nome e a concentração diretamente na embalagem.';
- }catch(_){if(form.isConnected)status.textContent='Não foi possível reconhecer a foto. Tente outra imagem ou digite o nome; a aferição pode ser registrada normalmente.';}
+ }catch(_){if(form.isConnected)status.textContent=(controller.signal.aborted?'Tempo de resposta da IA excedido.':stage==='imagem'?'Não foi possível preparar a foto.':stage==='rede'?'Falha na comunicação com o servidor.':'Resposta da IA não reconhecida.')+' Digite o nome e registre normalmente.';}
  finally{clearTimeout(timeout);if(canvas){canvas.width=0;canvas.height=0;}form.dataset.ocrBusy='no';}
 }
 function confirmMedicationOCR(form){

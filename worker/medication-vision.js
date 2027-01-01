@@ -67,24 +67,28 @@ export async function recognizeMedicationPackage(request,env){
  if(!String(request.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))return fail(415,'invalid_image');
  const input=await boundedJson(request);
  if(!input||Object.keys(input).length!==1||!validMedicationImage(input.image))return fail(400,'invalid_image');
- if(typeof env.AI?.run!=='function'||!env.SCIENCE_LIBRARY)return fail(503,'unavailable');
+ if(typeof env.AI?.run!=='function')return fail(503,'model_unavailable');
+ if(!env.SCIENCE_LIBRARY)return fail(503,'budget_unavailable');
  // Atomic daily app-wide safety cap, with no patient information. Cloudflare's free
  // account quota is shared with the clinical model, and must remain on Free.
  try{
   const budget=await env.SCIENCE_LIBRARY.getByName('lifemag-main').reserveMedicationVision(new Date().toISOString().slice(0,10),VISION_DAILY_LIMIT);
-  if(!budget?.ok)return fail(503,'unavailable');
+  if(!budget?.ok)return fail(503,'budget_unavailable');
   if(!budget.allowed)return fail(429,'daily_limit');
- }catch(_){return fail(503,'unavailable');}
+ }catch(_){return fail(503,'budget_unavailable');}
  try{
   const result=await env.AI.run(GEMMA_VISION_MODEL,{
    messages:[{role:'system',content:PROMPT},{role:'user',content:[{type:'text',text:'Transcreva exclusivamente os campos legíveis do rótulo.'},{type:'image_url',image_url:{url:input.image}}]}],
    stream:false,temperature:0,max_completion_tokens:350,store:false
   },{rejectIfBusy:true});
+  if(result?.choices?.[0]?.finish_reason==='length')return fail(502,'response_truncated');
   const text=parseMedicationVision(result);
   if(text===null)return fail(502,'invalid_response');
   return json({ok:true,text,model:GEMMA_VISION_MODEL,requiresProfessionalReview:true});
  }catch(error){
   const limited=[402,403,429].includes(Number(error?.status??error?.statusCode))||/quota|neurons|rate limit|capacity|5035|3036/i.test(String(error?.message||''));
-  return fail(limited?429:503,limited?'quota_or_capacity':'unavailable');
+  // Only a numeric, known provider code is exposed; never exception text or image content.
+  const providerCode=String(error?.code??'').match(/^\d{4}$/)?.[0]||String(error?.message||'').match(/\b(30(?:36|40)|50(?:03|04|07|28|35))\b/)?.[1]||null;
+  return json({ok:false,code:limited?'quota_or_capacity':'provider_error',...(providerCode?{providerCode}:{})},limited?429:503);
  }
 }
