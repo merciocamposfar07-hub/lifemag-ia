@@ -35,7 +35,7 @@ const ctx={
   console,
   confirm:()=>false,
 };
-const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap,pressurePeriod,examPatientProfile,examSuggestions,examSelection,patientDocumentPanel,saveExamSelection,medicationDetailsVisible });',ctx);
+const api=vm.runInNewContext(store+'\n'+app+'\n;({ data,ui,initialState,emptyClinicalAssessment,normalizeClinicalAssessment,findPotentialDuplicatePatient,startVisit,handleSubmit,handleClick,patients,conversation,editor,orientation,monitoringPage,normalizeMeasurement,measurementAlert,renderPaper,readStore,linkMonitoringPatient,previewMonitoring,activeMap,pressurePeriod,examPatientProfile,examSuggestions,examSelection,patientDocumentPanel,saveExamSelection,medicationDetailsVisible,filteredPatientRegistry,archivedPatientHistory,activeVisits,mapCases,changePatientArchive,obviousPersonalIdentifier });',ctx);
 const cases=[];
 function test(name,fn){cases.push([name,fn])}
 function formSubmit(id,values){api.handleSubmit({target:{id,values,matches:()=>true},preventDefault(){}})}
@@ -212,6 +212,29 @@ test('atalho do cadastro para exames usa atendimento correto e recebe clique del
  api.ui.patientId=p.id;api.ui.visitId=null;
  api.handleClick({target:{closest:selector=>{assert.match(selector,/data-patient-doc/);assert.match(selector,/data-patient-registration/);return {dataset:{patientDoc:'labs',patientId:p.id,visitId:v.id}}}}});
  assert.equal(api.ui.page,'conversation');assert.equal(api.ui.visitId,v.id);
+});
+test('arquivo isolado, histórico preservado, reativação sem duplicação',()=>{
+ const p=api.data.patients[0],id=p.id;
+ const oldVisits=JSON.stringify(api.data.visits),oldMaps=JSON.stringify(api.data.monitoringCases);
+ ctx.confirm=()=>true;api.ui.patientId=id;api.ui.archivedPatients=false;
+ api.changePatientArchive(true);
+ assert.ok(p.archivedAt);assert.ok(!api.filteredPatientRegistry().some(x=>x.id===id));
+ assert.ok(!api.activeVisits().some(x=>x.patientId===id));
+ assert.ok(!api.mapCases('pressure').some(x=>x.patientId===id));
+ assert.equal(JSON.stringify(api.data.visits),oldVisits);assert.equal(JSON.stringify(api.data.monitoringCases),oldMaps);
+ api.ui.archivedPatients=true;api.ui.search='';api.ui.patientId=id;
+ assert.ok(api.filteredPatientRegistry().some(x=>x.id===id));
+ assert.match(api.archivedPatientHistory(p),/Somente consulta/);
+ api.startVisit(id);assert.equal(JSON.stringify(api.data.visits),oldVisits);
+ api.changePatientArchive(false);assert.equal(p.archivedAt,undefined);
+ api.ui.archivedPatients=false;assert.ok(api.filteredPatientRegistry().some(x=>x.id===id));
+ assert.equal(JSON.stringify(api.data.visits),oldVisits);ctx.confirm=()=>false;
+});
+test('filtro de privacidade bloqueia nome conhecido, telefone, documento e nascimento',()=>{
+ const p={name:'Pessoa Inventada',phone:'(81) 99999-0000',dob:'1990-01-01',address:'Rua Inventada 123'};
+ for(const text of ['Pessoa Inventada com dor','contato (81) 99999-0000','CPF: 123.456.789-00','nascimento: 01/01/1990','teste@example.org','Rua Inventada 123'])
+  assert.equal(api.obviousPersonalIdentifier(text,[p]),true,text);
+ assert.equal(api.obviousPersonalIdentifier('Adulto 35 anos, 70 kg, cefaleia e glicemia 110 mg/dL',[p]),false);
 });
 let failures=0;
 for(const [name,fn] of cases){

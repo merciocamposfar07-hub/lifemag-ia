@@ -46,7 +46,7 @@ export async function generateClinicalDraft(ai,systemPrompt,question){
    {role:'user',content:'DESCRIÇÃO CLÍNICA ANÔNIMA / OBJETIVO DO FARMACÊUTICO:\n'+question}
   ],
   reasoning:{effort:GPT_OSS_REASONING},
-  max_output_tokens:MAX_OUTPUT_TOKENS,stream:false
+  max_output_tokens:MAX_OUTPUT_TOKENS,stream:false,store:false
  });
  return parseGptOssDraft(result);
 }

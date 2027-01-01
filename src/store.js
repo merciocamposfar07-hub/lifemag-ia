@@ -45,6 +45,35 @@ function findPotentialDuplicatePatient(patients,candidate,excludedId=''){
   })||null;
 }
 
+// Ausência de archivedAt mantém os cadastros anteriores ativos.
+function isArchivedPatient(p){return Boolean(p?.archivedAt);}
+function patientRegistry(state,archived=false){
+ return (state.patients||[]).filter(p=>isArchivedPatient(p)===archived);
+}
+function setPatientArchived(state,patientId,archived,now=new Date().toISOString()){
+ const p=(state.patients||[]).find(x=>x.id===patientId);
+ if(!p||isArchivedPatient(p)===archived)return false;
+ if(archived)p.archivedAt=now;else delete p.archivedAt;
+ return true;
+}
+function obviousPersonalIdentifier(text,patients=[]){
+ const raw=String(text||'');
+ const normalized=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const hay=' '+normalized(raw)+' ';
+ if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(raw)||
+  /\b\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}\b/.test(raw)||
+  /(?:^|[^\d])(?:\+?55[ -]?)?\(?[1-9]\d\)?[ -]?(?:9\d{4}|[2-5]\d{3})[- ]?\d{4}(?!\d)/.test(raw)||
+  /\b(?:cpf|rg|cns|telefone|celular|endereço|endereco|nome completo|nome do paciente|nascimento)\s*[:=]/i.test(raw))return true;
+ const digits=raw.replace(/\D/g,'');
+ return patients.some(p=>{
+  const name=normalized(p.name),address=normalized(p.address),phone=String(p.phone||'').replace(/\D/g,'');
+  const birth=String(p.dob||'');
+  return (name.length>=5&&name.includes(' ')&&hay.includes(' '+name+' '))||
+   (address.length>=10&&hay.includes(' '+address+' '))||
+   (phone.length>=10&&digits.includes(phone))||
+   (/^\d{4}-\d{2}-\d{2}$/.test(birth)&&(raw.includes(birth)||raw.includes(birth.split('-').reverse().join('/'))));
+ });
+}
 // Exclusão definitiva do cadastro demonstrativo com atendimentos associados.
 function deletePatientRecord(state,patientId){
   const found=(state.patients||[]).find(p=>p.id===patientId);
@@ -93,7 +122,7 @@ function createAnonymousFormulaDraft(state,source,label,references=[]){
 function linkAnonymousDraftToPatient(state,draftId,patientId){
   const draft=(state.anonymousDrafts||[]).find(x=>x.id===draftId);
   const person=(state.patients||[]).find(x=>x.id===patientId);
-  if(!draft||!person||draft.linkedPatientId)return null;
+  if(!draft||!person||isArchivedPatient(person)||draft.linkedPatientId)return null;
   const today=yyyyMmDd();
   const v={id:uid('at'),patientId:person.id,date:today,startDate:today,
     assessment:emptyClinicalAssessment(),duration:draft.duration||15,

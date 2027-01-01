@@ -944,3 +944,18 @@ body{color:#122e49}
  .main .form-grid,.main .form-grid.three{grid-template-columns:minmax(0,1fr)}
  .main .medication-photo-actions{flex-direction:column}
 }
+
+/* v0.8.9: registro ativo/arquivo e navegação móvel sem quebra em duas filas. */
+@media screen and (max-width:760px){
+ .bottomnav{grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding-left:max(3px,env(safe-area-inset-left,0px));padding-right:max(3px,env(safe-area-inset-right,0px))}
+ .bottomnav button{min-width:0;padding:4px 1px;font-size:clamp(10px,2.65vw,12px);line-height:1.15;overflow-wrap:normal}
+ .bottomnav button span:last-child{white-space:nowrap;letter-spacing:-.25px}
+ .main .form-grid,.main .form-grid.three{grid-template-columns:minmax(0,1fr);gap:14px}
+ .main .field input,.main .field select,.main .field textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+ .main input[type=date],.main input[type=time]{display:block;appearance:none;-webkit-appearance:none}
+ .main input[type=date]::-webkit-date-and-time-value,.main input[type=time]::-webkit-date-and-time-value{min-width:0;text-align:left}
+ .top-panels .panel-title{gap:10px;flex-wrap:wrap}
+ .top-panels .person-row{flex-wrap:wrap;gap:10px}
+ .top-panels .person-row-actions{flex-wrap:wrap}
+ .main .panel+.panel{margin-top:12px}
+}

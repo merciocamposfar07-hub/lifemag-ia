@@ -17,7 +17,7 @@ import {importAnvisaCompendium,convertAnvisaDocument,MAX_COMPENDIUM_BYTES} from 
  * Sem autenticação válida, falha fechado.
  * Nenhum texto clínico é registrado em logs.
  */
-const RELEASE='0.8.8';
+const RELEASE='0.8.9';
 const MODEL=GPT_OSS_MODEL;
 const OFFICIAL=[
   {name:'Farmacopeia Brasileira — 8ª edição',url:'https://www.gov.br/anvisa/pt-br/assuntos/farmacopeia/farmacopeia-brasileira',kind:'catalog_only'},
@@ -194,6 +194,9 @@ async function analyze(request,env){
   if(/\b\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}\b/.test(question)||/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/.test(question)){
     return reply({error:'Remova CPF, e-mail e qualquer identificação pessoal antes de consultar a IA.'},400)
   }
+  if(/(?:^|[^\d])(?:\+?55[ -]?)?\(?[1-9]\d\)?[ -]?(?:9\d{4}|[2-5]\d{3})[- ]?\d{4}(?!\d)/.test(question)||
+     /\b(?:cpf|rg|cns|telefone|celular|endereço|endereco|nome completo|nome do paciente|nascimento)\s*[:=]/i.test(question))
+    return reply({error:'Retire dados identificáveis antes da pesquisa científica.'},400);
   if(question.length<5||question.length>2500)return reply({error:'Descreva a pergunta entre 5 e 2.500 caracteres'},400);
   // Sinais de urgência têm prioridade sobre atalhos e consultas externas.
   const screening=screenClinicalQuestion(question);
@@ -544,7 +547,7 @@ async function handleAuthenticated(request,env,identity){
         const saved=await store.save({
           revision:params?.revision,
           state:params?.state,
-          action:params?.action==='delete'?'delete':'update'
+          action:params?.action??'update'
         });
         return reply(saved,saved.ok?200:saved.status||503);
       }catch(_){return reply({error:'Não foi possível persistir o registro clínico'},503)}

@@ -405,3 +405,20 @@ await check('seleção de exames opcional persiste e rejeita contexto inválido'
  st.visits[0].labExamRequest.context.indication='inválida';
  assert.equal((await db.save({revision:1,state:st})).status,422);
 });
+
+await check('arquivo persiste, impede remoção acidental e restaura o cadastro sem perder história',async()=>{
+ const db=makeStore(),st=example();
+ assert.equal((await db.save({revision:0,state:st})).ok,true);
+ const archived=structuredClone(st);archived.patients[0].archivedAt='2026-12-31T12:00:00Z';
+ const bad=structuredClone(archived);bad.visits=[];
+ assert.equal((await db.save({revision:1,state:bad,action:'archive'})).status,422);
+ assert.equal((await db.save({revision:1,state:archived,action:'archive'})).ok,true);
+ let r=db.read();assert.equal(r.state.patients[0].archivedAt,'2026-12-31T12:00:00Z');
+ assert.deepEqual(r.state.visits,st.visits);
+ assert.equal((await db.save({revision:2,state:{...st,patients:[],visits:[]}})).status,422);
+ assert.equal((await db.save({revision:2,state:st,action:'reactivate'})).ok,true);
+ assert.deepEqual(db.read().state,st);assert.equal((await db.audit())[0].action,'reactivate');
+ const synthetic=makeStore(),probe=synthetic.verifySyntheticLifecycle();
+ assert.equal(probe.ok,true);assert.equal(probe.archived,true);assert.equal(probe.reactivated,true);assert.equal(probe.deleted,true);
+ assert.equal(synthetic.read().state.patients.length,0);
+});

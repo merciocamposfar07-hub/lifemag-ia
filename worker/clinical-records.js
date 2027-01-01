@@ -25,7 +25,7 @@ const validState=s=>{
  for(const p of s.patients){
   if(!normalizeObject(p)||!safeId(p.id)||ids.has(p.id)||
     typeof p.name!=='string'||p.name.trim().length<2||p.name.length>180||
-    typeof p.phone!=='string'||p.phone.length>40)return false;
+    typeof p.phone!=='string'||p.phone.length>40||(p.archivedAt!==undefined&&(typeof p.archivedAt!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(p.archivedAt)||!Number.isFinite(Date.parse(p.archivedAt)))))return false;
   ids.add(p.id);
  }
  for(const v of s.visits){
@@ -118,7 +118,7 @@ export class LifeMagClinicalRecords extends DurableObject{
  }
  save({revision,state,action='update'}={}){
   if(!Number.isSafeInteger(revision)||revision<0||
-     !validState(state)||!['update','delete'].includes(action))
+     !validState(state)||!['update','delete','archive','reactivate'].includes(action))
    return {ok:false,status:422,error:'Estrutura clínica inválida'};
   const json=JSON.stringify(state);
   if(new TextEncoder().encode(json).byteLength>MAX_CLINICAL_STATE_BYTES)
@@ -127,6 +127,24 @@ export class LifeMagClinicalRecords extends DurableObject{
   const existing=Number(row?.revision)||0;
   if(existing!==revision)
    return {ok:false,status:409,error:'Dados alterados em outra sessão. Atualize antes de salvar.',revision:existing};
+  const previous=this.read();
+  if(!previous.ok)return {ok:false,status:503,error:'Não foi possível conferir o estado anterior'};
+  if(action!=='delete'&&previous.state?.patients.some(p=>!state.patients.some(x=>x.id===p.id)))
+   return {ok:false,status:422,error:'Remoção de paciente só é permitida por exclusão explícita'};
+  if(['archive','reactivate'].includes(action)){
+   const before=previous.state;
+   if(!before||JSON.stringify(before.visits)!==JSON.stringify(state.visits)||
+     JSON.stringify(before.monitoringCases||[])!==JSON.stringify(state.monitoringCases||[])||
+     JSON.stringify(before.anonymousDrafts)!==JSON.stringify(state.anonymousDrafts))
+    return {ok:false,status:422,error:'Arquivamento não pode alterar atendimentos, mapas ou rascunhos'};
+   const changes=before.patients.filter(p=>Boolean(p.archivedAt)!==Boolean(state.patients.find(x=>x.id===p.id)?.archivedAt));
+   if(changes.length!==1||before.patients.length!==state.patients.length||
+     Boolean(state.patients.find(x=>x.id===changes[0].id)?.archivedAt)!==(action==='archive'))
+    return {ok:false,status:422,error:'Transição de arquivamento inválida'};
+   const clean=p=>{const {archivedAt,...rest}=p;return rest;};
+   if(JSON.stringify(before.patients.map(clean))!==JSON.stringify(state.patients.map(clean)))
+    return {ok:false,status:422,error:'Arquivamento não pode alterar cadastro'};
+  }
   const next=existing+1;
   const at=new Date().toISOString();
   // Durable Object serializa os pedidos de atualização deste profissional.
@@ -154,19 +172,25 @@ export class LifeMagClinicalRecords extends DurableObject{
   const fixture={...empty,patients:[patient],visits:[visit]};
   const saved=this.save({revision:before.revision,state:fixture});
   if(!saved.ok)return {ok:false,stage:'write'};
-  let readBack, removed;
+  let readBack, removed,archived,reactivated,revision=saved.revision;
   try{
    readBack=this.read();
+   const archivedState={...fixture,patients:[{...patient,archivedAt:new Date().toISOString()}]};
+   const a=this.save({revision,state:archivedState,action:'archive'});
+   if(a.ok){revision=a.revision;const r=this.read();archived=r.state?.patients[0]?.archivedAt&&r.state?.visits[0]?.patientId===patient.id;
+    const b=this.save({revision,state:fixture,action:'reactivate'});
+    if(b.ok){revision=b.revision;const r=this.read();reactivated=!r.state?.patients[0]?.archivedAt&&r.state?.visits[0]?.patientId===patient.id;}
+   }
   }finally{
-   removed=this.save({revision:saved.revision,state:empty,action:'delete'});
+   removed=this.save({revision,state:empty,action:'delete'});
   }
   const after=this.read();
-  const read=readBack.ok&&readBack.revision===saved.revision&&
+  const read=readBack?.ok&&readBack.revision===saved.revision&&
    readBack.state?.patients[0]?.name===patient.name&&
    readBack.state?.visits[0]?.patientId===patient.id;
   const deleted=removed.ok&&after.ok&&after.revision===removed.revision&&
    after.state?.patients.length===0&&after.state?.visits.length===0;
-  return {ok:read&&deleted,read,written:true,deleted,syntheticOnly:true};
+  return {ok:Boolean(read&&deleted&&archived&&reactivated),read,written:true,archived:Boolean(archived),reactivated:Boolean(reactivated),deleted,syntheticOnly:true};
  }
  async audit(){
   return this.sql.exec('SELECT revision,action,at,patient_count,visit_count '+
