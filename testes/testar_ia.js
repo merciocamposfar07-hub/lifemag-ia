@@ -442,6 +442,11 @@ async function tests(){
       assert.equal(r.status,502);const data=await r.json();assert.ok(!data.draft);
     }
   }],
+  ['triagem sem prescrição aceita JSON completo de avaliação, sem exigir dados de receita',async()=>{
+    const payload={decision:'insufficient_info',objective:'Avaliação clínica',missing_information:['Duração da queixa e antecedentes'],monitoring:['Revisão profissional'],limitations:['Não individualizar tratamento']};
+    const r=await worker.fetch(request('/api/assist',{method:'POST',body:{question:'Caso fictício, cefaleia recorrente em adulto'}}),{...env,AI:{run:async()=>gptResult('```json\n'+JSON.stringify(payload)+'\n```')}},access);
+    assert.equal(r.status,200);const data=await r.json();assert.equal(data.draft.decision,'insufficient_info');assert.deepEqual(data.draft.ingredients,[]);assert.equal(data.draft.canIssuePrescription,false);
+  }],
   ['limite do provedor não aciona fallback ou gera recomendação',async()=>{
     let calls=0;
     const r=await worker.fetch(request('/api/assist',{method:'POST',body:{

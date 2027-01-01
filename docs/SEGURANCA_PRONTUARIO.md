@@ -26,3 +26,7 @@ Não constitui certificação de segurança, aprovação clínica, jurídico-san
 ## v0.8.11 — nova verificação
 - Autoteste de produção utiliza o mesmo prontuário sintético isolado e registra um PNG de um pixel, verificando conteúdo byte a byte, preservação no arquivamento/reativação e remoção dos metadados e blocos na exclusão. O resultado dos anexos é independente do resultado do cadastro.
 - Novo teste em navegador Chromium e WebKit, com 14 telas em seis larguras e geração do PDF de nove tipos de documento a partir da própria aplicação, sem dados reais. A simulação WebKit não substitui um iPhone físico. A homologação depende da execução e dos resultados, não apenas da existência do teste.
+
+## v0.8.12 — correções reveladas pela homologação
+- Chromium gerou os nove modelos no teste v0.8.11. WebKit identificou extravasamento em Configurações e sobreposição do mapa com assinatura. Ajuste de paginação somente após decodificar imagens, reserva de proporção do gráfico e redução de espaços vazios; teste repetido em ambos os motores.
+- Respostas JSON de triagem sem tratamento não exigem campos de prescrição preenchidos. A validação de propostas terapêuticas permanece estrita; respostas incompletas, texto livre e truncamentos permanecem recusados. O autoteste dos anexos exibe o resultado na página de identidade profissional.

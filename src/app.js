@@ -1,5 +1,5 @@
 
-/* ClinFormulas v0.8.11 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
+/* ClinFormulas v0.8.12 — pesquisa científica autenticada, biblioteca SQLite e rascunhos para revisão; NÃO usar pacientes reais. */
 'use strict';
 const IMG = 'assets/clinformulas-install-512.png';
 const iconPaths = {
@@ -35,7 +35,7 @@ const S = (name,value='',opts='')=>`<div class="field"><label for="${E(name)}">$
 const clinicalCloudMode=location.hostname==='lifemag-ia-clinico.merciocamposfar07.workers.dev';
 const data=clinicalCloudMode?initialState():readStore();
 const clinicalStatus={loading:clinicalCloudMode,ready:!clinicalCloudMode,
- revision:0,pending:0,error:null,updatedAt:null,authRequired:false};
+ revision:0,pending:0,error:null,updatedAt:null,authRequired:false,attachmentCheck:null};
 let clinicalSaveQueue=Promise.resolve();
 function clinicalSyncLabel(){
  if(clinicalStatus.error)return 'Armazenamento indisponível. Atualize a página; não insira dados.';
@@ -65,6 +65,7 @@ async function initializeClinicalRecords(){
   const test=await probe.json();
   if(!probe.ok||test.ok!==true||test.syntheticOnly!==true||test.written!==true||test.archived!==true||test.reactivated!==true||test.deleted!==true)
    throw Error(String(test.error||'Banco clínico não passou no teste de gravação'));
+  clinicalStatus.attachmentCheck=test.attachments?.ok===true?true:test.attachments?.ok===false?false:null;
   const result=await response.json();
   if(!response.ok||result.ok!==true||!Number.isSafeInteger(result.revision))
    throw Error(String(result.error||'Falha ao abrir prontuário'));
@@ -495,7 +496,7 @@ function visitPatientSelector(v){
 function pageLabel(){return {home:'Início',patients:'Pacientes',conversation:'Conversa Inteligente',editor:'Studio Magistral',formulas:'Minhas fórmulas',prescriptions:'Receituário',followup:'Acompanhamento',simulator:'Simulador',science:'Central Científica',docs:'Documentos',settings:'Configurações',orientation:'Orientação farmacêutica',pressure:'Mapa hipertensivo',glucose:'Mapa de glicemia capilar'}[ui.page]||'ClinFormulas';}
 function layout(){const count=getAlerts().length;return `<div class="app-shell ${ui.page==='home'?'is-home':''}">
 <aside class="side">${renderBrand()}<div class="side-label">ESPAÇO CLÍNICO</div><nav aria-label="Navegação principal">${navTop.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}</button>`).join('')}</nav><div class="side-label">FERRAMENTAS ESPECIALIZADAS</div><nav aria-label="Ferramentas">${navBottom.map(([p,label,ic])=>`<button class="nav-item ${p===ui.page?'active':''}" data-page="${p}">${I(ic)} ${label}${p==='followup'&&count?` <span class="badge warn">${count}</span>`:''}</button>`).join('')}<button class="nav-item ${ui.page==='simulator'?'active':''}" data-page="simulator">${I('compare')} Simulador</button><button class="nav-item ${ui.page==='settings'?'active':''}" data-page="settings">${I('settings')} Configurações</button></nav><div class="side-footer">${I('shield',16)} ${clinicalCloudMode?'<strong>Prontuário protegido</strong><br>Utilize com revisão profissional; validação clínica independente ainda pendente.':'<strong>Protótipo de desenvolvimento</strong><br>Utilize apenas dados fictícios. Sem proteção de prontuários ou validação clínica.'}</div></aside>
-<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.11</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status" '+(clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error?'hidden':'')+'>'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
+<main class="main"><header class="topbar"><div class="mobile-brand">${renderBrand()}</div><span class="kicker">PAINEL CLÍNICO / ${E(pageLabel())}</span><div class="top-actions"><span class="badge neutral">v0.8.12</span><button class="round-icon" data-page="followup" aria-label="Acompanhamentos">${I('bell')}${count?`<span class="count-dot">${count}</span>`:''}</button><button class="round-icon" data-page="settings" aria-label="Foto e dados profissionais">${professionalPhotoSrc()?`<img class="profile-mini" src="${professionalPhotoSrc()}" alt="" />`:I('settings')}</button></div></header>${clinicalCloudMode?'<p class="clinical-sync" id="clinical-sync-state" role="status" '+(clinicalStatus.ready&&!clinicalStatus.pending&&!clinicalStatus.error?'hidden':'')+'>'+E(clinicalSyncLabel())+'</p>':''}${pageContent()}</main></div>
 <nav class="bottomnav" aria-label="Navegação principal e ferramentas"><button class="${ui.page==='home'?'active':''}" data-page="home" aria-label="Voltar ao início">${I('home')}<span>Início</span></button>${navBottom.map(([p,label,ic])=>`<button class="${p===ui.page?'active':''} ${p==='conversation'?'ai-center':''}" data-page="${p}" ${p==='conversation'?'aria-label="Abrir Conversa Inteligente"':''}>${p==='conversation'?`<span class="ai-orb">${I('sparkles',29)}</span>`:I(ic)}<span>${label}</span></button>`).join('')}</nav>`;}
 function pageHeader(title,desc,right=''){return `<div class="pageheader"><div><h1>${title}</h1><p>${desc}</p></div><div>${right}</div></div>`;}
 function empty(title,desc,iconName='info'){return `<div class="empty">${I(iconName,32)}<strong>${E(title)}</strong><br>${E(desc)}</div>`;}
@@ -1060,7 +1061,7 @@ function printMapChart(type,days,rows){
  const dates=days.map((d,i)=>label(x(i*3+1),128,d.slice(8,10)+'/'+d.slice(5,7),'middle')).join('');
  const legend=pressure?'<div class="map-legend"><span class="map-legend-blue">●</span> Sistólica (PAS) <span class="map-legend-orange">●</span> Diastólica (PAD)</div>':'<div class="map-legend">'+[...new Set(slots.flat().map(r=>r.context))].map(c=>'<span style="color:'+E(GLUCOSE_COLORS[c]||'#64748b')+'">●</span> '+E(c)).join(' · ')+'</div>';
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="690" height="134" viewBox="0 0 690 134"><rect width="690" height="134" fill="white"/>'+grid+lines+dates+'</svg>';
- return '<figure class="map-print-chart"><img src="data:image/svg+xml,'+encodeURIComponent(svg)+'" alt="Gráfico de evolução por período, com lacunas onde não houve registro.">'+legend+'</figure>';
+ return '<figure class="map-print-chart"><img width="690" height="134" src="data:image/svg+xml,'+encodeURIComponent(svg)+'" alt="Gráfico de evolução por período, com lacunas onde não houve registro.">'+legend+'</figure>';
 }
 function monitoringPaper(type,m,p){
  const rows=sortedMeasurements(m),config=MAP_TYPES[type];
@@ -1588,7 +1589,7 @@ function settings() {
   return pageHeader('Identidade profissional','Personalize sua foto, saudação e dados utilizados nos documentos demonstrativos.')+
   `<div class="panel"><div class="profile-edit"><div>${professionalPortrait()}</div><div><h2>Sua foto profissional</h2><p>Ela aparecerá no cabeçalho e na tela inicial do ClinFormulas. Nesta versão, fica salva somente neste navegador.</p><label class="btn primary upload-label" for="professional-photo-input">${I('edit',17)} Escolher foto</label><input class="profile-photo-input" id="professional-photo-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" /><button class="btn" type="button" data-action="remove-photo">Remover foto</button></div></div>
   <form id="settings-form"><div class="form-grid">${field('professional','Nome do farmacêutico',s.professional)}${field('role','Atuação',s.role)}${field('crf','Registro CRF',s.crf)}${field('contact','Contato profissional',s.contact)}${field('workplace','Estabelecimento',s.workplace)}${field('address','Endereço da farmácia',s.address)}${field('businessPhone','Telefone do estabelecimento',s.businessPhone)}${field('cnpj','CNPJ (somente confirmado)',s.cnpj)}${field('professionalAddress','Endereço profissional autônomo',s.professionalAddress)}</div><div class="notice">Utilize somente dados fictícios de pacientes nesta demonstração. A foto e a identificação são armazenadas localmente, sem sincronização entre aparelhos.</div><div class="form-actions"><button class="btn primary" type="submit">${I('check')} Salvar identidade</button><button class="btn" type="button" data-page="home">${I('home',17)} Voltar ao início</button>${clinicalCloudMode?'':'<button class="btn danger" type="button" data-action="clear-demo">Limpar dados da demonstração</button>'}</div></form></div>`+
-  (clinicalCloudMode?'<div class="panel"><h2>Acesso profissional</h2><p>A sessão fica ativa neste dispositivo. Use Sair para encerrar o acesso.</p><a class="btn" href="/seguranca">Chave de recuperação</a><button class="btn" type="button" data-action="logout-session">Sair do ClinFormulas</button></div>':'');
+  (clinicalCloudMode?'<div class="panel"><h2>Acesso profissional</h2><p>A sessão fica ativa neste dispositivo. Use Sair para encerrar o acesso.</p><p role="status">Autoteste de anexos (arquivo fictício): ' +(clinicalStatus.attachmentCheck===true?'aprovado — gravação, leitura, arquivamento, reativação e exclusão.':clinicalStatus.attachmentCheck===false?'falhou; os demais serviços permanecem independentes.':'resultado ainda não disponível.')+'</p><a class="btn" href="/seguranca">Chave de recuperação</a><button class="btn" type="button" data-action="logout-session">Sair do ClinFormulas</button></div>':'');
 }
 function processProfessionalPhoto(file) {
   if(!file) return;
@@ -1661,7 +1662,6 @@ function preview(doc,chosen=visit(),service=null){if(ui.printProfile==='autonomo
 }
 function openPaper(root){
  root.classList.add('measure-print');
- paginatePrint(root);
  const previewWindow=window.open('about:blank','_blank');
  if(!previewWindow){
   root.classList.remove('measure-print');
@@ -1673,6 +1673,8 @@ function openPaper(root){
 }
 async function openPrintPdf(root,previewWindow){
  try {
+  await Promise.all(Array.from(root.querySelectorAll('img'),image=>image.decode()));
+  paginatePrint(root);
   const pages=Array.from(root.children);
   if(pages.some(page=>!page.classList.contains('print-sheet'))){
    previewWindow.close();

@@ -1001,3 +1001,19 @@ body{color:#122e49}
  .mobile-brand .brandname{white-space:normal;overflow-wrap:anywhere}
  .top-actions{flex-shrink:0}
 }
+
+/* Imagens com proporção reservada antes de paginar; conserva a área de assinatura. */
+.map-print-chart img{aspect-ratio:690/134}
+.map-print .print-head{min-height:25mm;margin-bottom:2mm;padding-bottom:1.5mm}
+.map-print .print-content>p{margin-bottom:1.5mm}
+.map-print h2{margin:2mm 0 1mm}
+.map-print-summary{padding:1.5mm 2mm}
+.map-print-summary p{margin:.6mm 0}
+.map-daily-table th,.map-daily-table td{padding:1mm 1.3mm}
+.map-reading{line-height:1.23}
+.map-print .print-section{padding:3px 0}
+@media screen and (max-width:760px){
+ .profile-edit{flex-wrap:wrap}
+ .profile-edit>div:last-child{flex:1 1 160px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .profile-edit .btn{max-width:100%;white-space:normal;margin-right:0}
+}

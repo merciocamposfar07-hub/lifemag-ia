@@ -44,7 +44,9 @@ for (const [name,engine] of engines){
    const m={id:'map_test',type:doc,patientId:p.id,records:rows,closedAt:'2026-12-31T22:00:00Z',periodStart:'2026-12-25',periodEnd:'2026-12-31',conduct:'Simulação de acompanhamento, sem validade clínica.'};
    const root=document.querySelector('#print-root');
    root.innerHTML=renderPaper(doc,v,p,['pressure','glucose'].includes(doc)?m:{performed:'Teste fictício',result:'Sem validade clínica'});
-   root.classList.add('measure-print');paginatePrint(root);
+   root.classList.add('measure-print');
+   await Promise.all([...root.querySelectorAll('img')].map(x=>x.decode()));
+   paginatePrint(root);
    await Promise.all([...root.querySelectorAll('img')].map(x=>x.decode()));
    const pages=[...root.children];
    const geom=pages.map(p=>({sheet:p.classList.contains('print-sheet'),height:p.getBoundingClientRect().height,contentBottom:p.querySelector('.print-content').getBoundingClientRect().bottom,footerTop:p.querySelector('.print-foot')?.getBoundingClientRect().top??null,footer:!!p.querySelector('.print-sign')}));
@@ -67,5 +69,6 @@ for (const [name,engine] of engines){
  }
  assert.deepEqual(errors,[],'erros de execução');
  await fs.writeFile(output+'/'+name+'-larguras.json',JSON.stringify(warnings,null,2));
+ assert.deepEqual(warnings,[],'extravasamento lateral');
  }finally{await browser.close();}
 }
