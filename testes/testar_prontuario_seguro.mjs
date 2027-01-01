@@ -440,6 +440,7 @@ await check('arquivo persiste, impede remoção acidental e restaura o cadastro 
  const synthetic=makeStore(),probe=synthetic.verifySyntheticLifecycle();
  assert.equal(probe.ok,true);assert.equal(probe.archived,true);assert.equal(probe.reactivated,true);assert.equal(probe.deleted,true);
  assert.equal(synthetic.read().state.patients.length,0);
+ assert.deepEqual(probe.attachments,{ok:true,written:true,read:true,archived:true,reactivated:true,deleted:true});
 });
 
 const attachmentA=makeStore(),attachmentB=makeStore();

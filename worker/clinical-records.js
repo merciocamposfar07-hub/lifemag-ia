@@ -247,13 +247,25 @@ export class LifeMagClinicalRecords extends DurableObject{
   const saved=this.save({revision:before.revision,state:fixture});
   if(!saved.ok)return {ok:false,stage:'write'};
   let readBack, removed,archived,reactivated,revision=saved.revision;
+  let attachmentId=null,attachmentWritten=false,attachmentRead=false,attachmentArchived=false,attachmentReactivated=false,attachmentDeleted=false;
+  // PNG de um pixel, exclusivamente sintético, sem informação de saúde.
+  const fixtureBytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+  const readAttachment=()=>{try{
+   const result=this.getAttachment(patient.id,attachmentId);
+   return result.ok&&result.item.mime==='image/png'&&new Uint8Array(result.bytes).length===fixtureBytes.length&&new Uint8Array(result.bytes).every((v,i)=>v===fixtureBytes[i]);
+  }catch(_){return false;}};
   try{
    readBack=this.read();
+   try {
+    const a=this.putAttachment({patientId:patient.id,name:'autoteste-ficticio.png',bytes:fixtureBytes.buffer});
+    if(a.ok){attachmentId=a.id;attachmentWritten=this.listAttachments(patient.id).items.some(x=>x.id===a.id);attachmentRead=readAttachment();}
+   }catch(_){/* Falha de anexos não invalida o teste do cadastro. */}
    const archivedState={...fixture,patients:[{...patient,archivedAt:new Date().toISOString()}]};
    const a=this.save({revision,state:archivedState,action:'archive'});
    if(a.ok){revision=a.revision;const r=this.read();archived=r.state?.patients[0]?.archivedAt&&r.state?.visits[0]?.patientId===patient.id;
+    if(attachmentId)attachmentArchived=readAttachment();
     const b=this.save({revision,state:fixture,action:'reactivate'});
-    if(b.ok){revision=b.revision;const r=this.read();reactivated=!r.state?.patients[0]?.archivedAt&&r.state?.visits[0]?.patientId===patient.id;}
+    if(b.ok){revision=b.revision;const r=this.read();reactivated=!r.state?.patients[0]?.archivedAt&&r.state?.visits[0]?.patientId===patient.id;if(attachmentId)attachmentReactivated=readAttachment();}
    }
   }finally{
    removed=this.save({revision,state:empty,action:'delete'});
@@ -264,7 +276,13 @@ export class LifeMagClinicalRecords extends DurableObject{
    readBack.state?.visits[0]?.patientId===patient.id;
   const deleted=removed.ok&&after.ok&&after.revision===removed.revision&&
    after.state?.patients.length===0&&after.state?.visits.length===0;
-  return {ok:Boolean(read&&deleted&&archived&&reactivated),read,written:true,archived:Boolean(archived),reactivated:Boolean(reactivated),deleted,syntheticOnly:true};
+  if(attachmentId&&deleted){try{
+   attachmentDeleted=this.getAttachment(patient.id,attachmentId).status===404&&
+    this.sql.exec('SELECT COUNT(*) AS n FROM clinical_attachments WHERE id=?',attachmentId).toArray()[0].n===0&&
+    this.sql.exec('SELECT COUNT(*) AS n FROM clinical_attachment_chunks WHERE attachment_id=?',attachmentId).toArray()[0].n===0;
+  }catch(_){}}
+  const attachments={ok:Boolean(attachmentWritten&&attachmentRead&&attachmentArchived&&attachmentReactivated&&attachmentDeleted),written:attachmentWritten,read:attachmentRead,archived:attachmentArchived,reactivated:attachmentReactivated,deleted:attachmentDeleted};
+  return {ok:Boolean(read&&deleted&&archived&&reactivated),read,written:true,archived:Boolean(archived),reactivated:Boolean(reactivated),deleted,syntheticOnly:true,attachments};
  }
  async audit(){
   return this.sql.exec('SELECT revision,action,at,patient_count,visit_count '+

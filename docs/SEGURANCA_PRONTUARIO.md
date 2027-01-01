@@ -22,3 +22,7 @@ Não constitui certificação de segurança, aprovação clínica, jurídico-san
 - Mapas: encerramento explícito, período de até 366 dias, sem bloquear demais serviços. Documento final exibe três períodos por dia, unidade em cada medida, ausências como "Sem registro", gráfico com lacunas, conduta e espaço de assinatura. Registros encerrados não podem ser modificados pelo servidor; novo mapa independente.
 - A versão exibida na interface passa a corresponder ao Worker. Layout final e emissão no iPhone necessitam conferência visual, com dados fictícios.
 - Limites do Durable Objects: https://developers.cloudflare.com/durable-objects/platform/limits/
+
+## v0.8.11 — nova verificação
+- Autoteste de produção utiliza o mesmo prontuário sintético isolado e registra um PNG de um pixel, verificando conteúdo byte a byte, preservação no arquivamento/reativação e remoção dos metadados e blocos na exclusão. O resultado dos anexos é independente do resultado do cadastro.
+- Novo teste em navegador Chromium e WebKit, com 14 telas em seis larguras e geração do PDF de nove tipos de documento a partir da própria aplicação, sem dados reais. A simulação WebKit não substitui um iPhone físico. A homologação depende da execução e dos resultados, não apenas da existência do teste.
