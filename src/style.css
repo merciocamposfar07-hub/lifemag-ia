@@ -1017,3 +1017,10 @@ body{color:#122e49}
  .profile-edit>div:last-child{flex:1 1 160px;min-width:0;max-width:100%;overflow-wrap:anywhere}
  .profile-edit .btn{max-width:100%;white-space:normal;margin-right:0}
 }
+
+/* O campo de foto nativo WebKit não pode ampliar o documento fora da sua caixa. */
+.profile-edit{position:relative}
+.profile-photo-input{position:absolute;top:0;left:0;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:hidden;clip-path:inset(50%)}
+.map-print .map-daily-table th,.map-print .map-daily-table td{padding:.65mm 1.3mm}
+.map-print .print-h{margin:1mm 0;padding-bottom:1mm}
+.map-print .print-content>p{margin-bottom:1mm}

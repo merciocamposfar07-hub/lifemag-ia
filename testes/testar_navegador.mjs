@@ -28,7 +28,10 @@ for (const [name,engine] of engines){
     const w=document.documentElement.clientWidth;
     return {route,scroll:document.documentElement.scrollWidth,w,bad:[...document.querySelectorAll('main input,main select,main textarea,main .panel,main .btn')].filter(n=>{const r=n.getBoundingClientRect();return r.width>0&&(r.right>w+1||r.left< -1)}).slice(0,5).map(n=>n.id||n.className)};
    },route);
-   if(result.scroll>result.w+1||result.bad.length)warnings.push({width,...result});
+   if(result.scroll>result.w+1||result.bad.length){
+    result.elements=await page.evaluate(()=>[...document.querySelectorAll('main *')].map(n=>({tag:n.tagName,id:n.id,cl:typeof n.className==='string'?n.className:'',right:n.getBoundingClientRect().right,scroll:n.scrollWidth,client:n.clientWidth})).filter(x=>x.right>document.documentElement.clientWidth+1||x.scroll>x.client+2).slice(0,25));
+    warnings.push({width,...result});
+   }
   }
  }
  console.log(name,'84 verificações de largura; ocorrências:',JSON.stringify(warnings));

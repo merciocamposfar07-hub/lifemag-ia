@@ -199,8 +199,9 @@ export function draftAsText(d){
    'Objetivo: '+(d.objective||'Avaliar a necessidade clínica')
   ];
   if(d.decision==='red_flags'){
-   lines.push('Sinais relatados: '+d.red_flags.join('; '));
-   lines.push('É necessário atendimento clínico oportuno; não iniciar formulação para mascarar esses sintomas.');
+   lines.push('Sinais de alerta a confirmar na avaliação (não presumir que estejam presentes): '+d.red_flags.join('; '));
+   lines.push('Caso haja sinal de alerta efetivamente presente, avaliar necessidade de encaminhamento imediato conforme gravidade. Não emitir formulação para mascarar sintomas sem avaliação.');
+   if(d.missing_information.length)lines.push('INFORMAÇÕES PARA CONTINUAR: '+d.missing_information.join('; '));
   }else{
    lines.push('Os dados recebidos permitem iniciar a análise, mas ainda não fundamentam uma formulação individualizada.');
    if(d.missing_information.length){

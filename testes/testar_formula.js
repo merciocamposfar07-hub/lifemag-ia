@@ -97,6 +97,7 @@ async function main(){
   await check('sinais de alarme bloqueiam proposta pronta',async()=>{
     const raw=basic();raw.red_flags=['sinal de alarme'];
     const d=normalizeDraft(raw,evidence);assert.equal(d.decision,'red_flags');
+    assert.match(draftAsText(d),/não presumir que estejam presentes/);assert.doesNotMatch(draftAsText(d),/Sinais relatados/);
   });
   await check('dados clínicos mínimos incluem sexo e peso para dose individual',async()=>{
     const full='Mulher, 35 anos, 70 kg, sem medicamentos, sem alergias, sem doenças conhecidas: enxaqueca';

@@ -30,3 +30,7 @@ Não constitui certificação de segurança, aprovação clínica, jurídico-san
 ## v0.8.12 — correções reveladas pela homologação
 - Chromium gerou os nove modelos no teste v0.8.11. WebKit identificou extravasamento em Configurações e sobreposição do mapa com assinatura. Ajuste de paginação somente após decodificar imagens, reserva de proporção do gráfico e redução de espaços vazios; teste repetido em ambos os motores.
 - Respostas JSON de triagem sem tratamento não exigem campos de prescrição preenchidos. A validação de propostas terapêuticas permanece estrita; respostas incompletas, texto livre e truncamentos permanecem recusados. O autoteste dos anexos exibe o resultado na página de identidade profissional.
+
+## v0.8.13 — refinamento após teste real da IA
+- Em produção, a v0.8.12 retornou triagem com cinco referências, mas rotulou sinais a investigar como sinais relatados; a v0.8.13 corrige prompt e redação para tornar explícita a necessidade de confirmar sinais, sem reduzir o bloqueio de propostas inseguras.
+- O teste anterior confirmou os nove PDFs nos dois motores, sem sobreposição com a assinatura; WebKit ainda detectou extravasamento de poucos pixels em Configurações. Ajustado o posicionamento do campo de foto nativo e mantido o teste de largura. A confirmação depende do novo resultado.
