@@ -473,3 +473,21 @@ await check('mapa encerrado não pode receber alteração posterior',()=>{
  assert.equal(s.save({revision:1,state:changed}).status,422);
  assert.equal(s.read().state.monitoringCases[0].records[0].glucose,115);
 });
+
+await check('exclusão individual de rascunho sem paciente preserva prontuários, mapas e outros rascunhos',async()=>{
+ const db=makeStore(),st=example();
+ const draft={id:'at_draft',patientId:null,status:'rascunho',ingredients:[],chat:[],revisions:[]};
+ st.visits.push(draft,{...draft,id:'at_other'});
+ st.monitoringCases=[];st.researchMessages=[];
+ assert.equal(db.save({revision:0,state:st}).ok,true);
+ const bad=structuredClone(st);bad.visits.shift();
+ assert.equal(db.save({revision:1,state:bad,action:'delete-visit-draft'}).status,422);
+ const multi=structuredClone(st);multi.visits=multi.visits.slice(0,1);
+ assert.equal(db.save({revision:1,state:multi,action:'delete-visit-draft'}).status,422);
+ const altered=structuredClone(st);altered.visits.splice(1,1);altered.patients[0].name='Alteração indevida';
+ assert.equal(db.save({revision:1,state:altered,action:'delete-visit-draft'}).status,422);
+ const next=structuredClone(st);next.visits.splice(1,1);
+ assert.equal(db.save({revision:1,state:next,action:'delete-visit-draft'}).ok,true);
+ assert.deepEqual(db.read().state,next);
+ assert.equal((await db.audit())[0].action,'delete-visit-draft');
+});

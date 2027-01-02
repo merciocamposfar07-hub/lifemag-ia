@@ -1024,3 +1024,32 @@ body{color:#122e49}
 .map-print .map-daily-table th,.map-print .map-daily-table td{padding:.65mm 1.3mm}
 .map-print .print-h{margin:1mm 0;padding-bottom:1mm}
 .map-print .print-content>p{margin-bottom:1mm}
+
+/* v0.8.14: contornos nítidos, inclusive em telas com pouco contraste. */
+@media screen {
+ :root{--line:#647c90;--muted:#314b61;--control-outline:#647c90}
+ .main :is(.panel,.tile,.person-row,.ingredient-row,.source,.stat,.empty,.accent-band,.exam-section,.patient-documents,.medication-entry,.measurement-chart,.map-close,.draft-list-item,.pressure-periods>div,.quick-recipe-form,.chat-bubble,.round-icon,.notice,.field>input,.field>select,.field>textarea,.chat-input>textarea,.ingredient-details textarea,.two-col-row input,.two-col-row select,fieldset){
+  border:2px solid var(--control-outline);
+ }
+ .main :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=file]){border:2px solid var(--control-outline)}
+ .main :is(input,textarea)::placeholder{color:#53677a;opacity:1}
+ .main .btn:not(.primary){border:2px solid var(--control-outline)}
+ .main .btn.danger,.main .patient-row-actions .btn.danger{border:2px solid #a32939;color:#8c2433}
+ .main .notice.warn{border-color:#a34b06}
+ .main .person-row.active,.main .exam-priority{border-color:#237557}
+ .main .tile:hover{border-color:#087f86}
+ .main .visit-actions{display:flex;flex-wrap:wrap;gap:9px}
+ .main .patient-row-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .main :is(.tile,.panel,.field){scroll-margin-top:12px}
+ .main .listline{border-top-color:#879aaa}
+}
+@media screen and (max-width:760px){
+ /* A página inteira deixa de rolar por baixo da barra de status do iOS.
+    Apenas o painel da aplicação rola, já recortado abaixo da área segura. */
+ html,body{height:100%;min-height:0;overflow:hidden;overscroll-behavior:none;background:#f5f8fc}
+ body::before{display:none}
+ #app{position:fixed;inset:max(12px,env(safe-area-inset-top,0px)) 0 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;background:#f5f8fc;isolation:isolate}
+ .app-shell{padding-top:0;min-height:100%}
+ .main .patient-row-actions .btn{width:auto;flex:1 1 80px}
+ .bottomnav{border-top:2px solid #647c90}
+}

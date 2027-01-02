@@ -140,7 +140,7 @@ export class LifeMagClinicalRecords extends DurableObject{
  }
  save({revision,state,action='update'}={}){
   if(!Number.isSafeInteger(revision)||revision<0||
-     !validState(state)||!['update','delete','archive','reactivate'].includes(action))
+     !validState(state)||!['update','delete','archive','reactivate','delete-visit-draft'].includes(action))
    return {ok:false,status:422,error:'Estrutura clínica inválida'};
   const json=JSON.stringify(state);
   if(new TextEncoder().encode(json).byteLength>MAX_CLINICAL_STATE_BYTES)
@@ -158,6 +158,17 @@ export class LifeMagClinicalRecords extends DurableObject{
    const current=state.monitoringCases?.find(c=>c.id===prior.id);
    if(!current&&action==='delete'&&prior.patientId&&!state.patients.some(p=>p.id===prior.patientId))continue;
    if(JSON.stringify(prior)!==JSON.stringify(current))return {ok:false,status:422,error:'Mapa encerrado não pode ser modificado.'};
+  }
+  if(action==='delete-visit-draft'){
+   const before=previous.state;
+   const removed=before?.visits.filter(v=>!state.visits.some(x=>x.id===v.id))||[];
+   if(removed.length!==1||removed[0].patientId!==null||removed[0].status!=='rascunho'||
+      JSON.stringify(before.visits.filter(v=>v.id!==removed[0].id))!==JSON.stringify(state.visits)||
+      JSON.stringify(before.patients)!==JSON.stringify(state.patients)||
+      JSON.stringify(before.monitoringCases||[])!==JSON.stringify(state.monitoringCases||[])||
+      JSON.stringify(before.anonymousDrafts)!==JSON.stringify(state.anonymousDrafts)||
+      JSON.stringify(before.researchMessages||[])!==JSON.stringify(state.researchMessages||[]))
+     return {ok:false,status:422,error:'Somente um rascunho sem paciente pode ser excluído por esta ação.'};
   }
   if(['archive','reactivate'].includes(action)){
    const before=previous.state;
